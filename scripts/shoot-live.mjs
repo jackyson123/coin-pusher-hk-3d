@@ -85,9 +85,10 @@ for (const v of VIEWS) {
     }
     api.advance(1.3);
     const s = api.snapshot();
-    return { feverActive: s.feverActive, feverCount: s.feverCount, shower: s.feverShower, bumpersUp: s.pools.bumpersUp, banner: document.querySelector('[data-testid="fever-banner"]')?.classList.contains("show") ?? false };
+    return { feverActive: s.feverActive, feverCount: s.feverCount, shower: s.feverShower, bumpersUp: s.pools.bumpersUp };
   });
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(1500);
+  fever.banner = await page.evaluate(() => document.querySelector('[data-testid="fever-banner"]')?.classList.contains("show") ?? false);
   await page.screenshot({ path: `docs/screenshots/${v.name}-live-fever.png`, timeout: 60_000, animations: "disabled" });
 
   const ok =

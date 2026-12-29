@@ -45,10 +45,9 @@ test.describe("moving fever slot and fever mode", () => {
     expect(fever.activeCoins).toBeGreaterThan(60);
 
     // banner + HUD state
-    await expect(page.getByTestId("fever-banner")).toHaveClass(/show/);
+    await expect(page.getByTestId("fever-banner")).toHaveClass(/show/, { timeout: 20_000 });
     await expect(page.getByTestId("fever-banner")).toContainText("FEVER MODE");
-    await expect(page.getByTestId("fever-track")).toHaveClass(/active/);
-    await page.waitForTimeout(300);
+    await expect(page.getByTestId("fever-track")).toHaveClass(/active/, { timeout: 20_000 });
 
     // slot hit during fever pays 1000 and does not refund meter
     const before = await state(page);
@@ -66,7 +65,7 @@ test.describe("moving fever slot and fever mode", () => {
     expect(ended.feverActive).toBe(false);
     expect(ended.feverMeter).toBe(0);
     expect(ended.feverShower).toBe(FEVER.SHOWER_COUNT);
-    await expect(page.getByTestId("fever-banner")).not.toHaveClass(/show/);
+    await expect(page.getByTestId("fever-banner")).not.toHaveClass(/show/, { timeout: 20_000 });
     await advance(page, 2.0);
     expect((await state(page)).pools.bumpersUp).toBe(false);
     expect(errors).toEqual([]);

@@ -28,6 +28,21 @@ export async function advance(page: Page, seconds: number): Promise<void> {
   await page.evaluate((s) => window.__coinPusher!.advance(s), seconds);
 }
 
+/** Poll until the HUD text matches the live engine snapshot (the HUD updates on rAF). */
+export async function expectHudMatchesState(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const s = await state(page);
+        const coins = await page.getByTestId("coins").textContent();
+        const score = await page.getByTestId("score").textContent();
+        return coins === String(s.coins) && score === s.score.toLocaleString("en-US");
+      },
+      { timeout: 30_000, intervals: [150, 300, 500, 800] },
+    )
+    .toBe(true);
+}
+
 export async function overflow(page: Page) {
   return page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,

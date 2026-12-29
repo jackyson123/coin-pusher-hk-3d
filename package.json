@@ -1,6 +1,6 @@
 {
   "name": "coin-pusher-hk-3d",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "description": "旺角推銀機王 3D · Coin Pusher HK 3D — 港式霓虹機舖 3D 物理推銀機街機遊戲（Next.js + Three.js + cannon-es + Web Audio）",
   "license": "MIT",
@@ -42,6 +42,9 @@
   },
   "keywords": [
     "coin-pusher",
+    "coin-pusher-3d",
+    "lucky-wheel",
+    "cascade-combo",
     "推銀機",
     "旺角",
     "mong-kok",

@@ -228,6 +228,10 @@ export class AudioEngine {
       [740, 932, 1109, 1480],
       [880, 1109, 1319, 1760],
       [784, 1046, 1319, 1568],
+      [830, 988, 1245, 1661],
+      [740, 988, 1175, 1480],
+      [659, 988, 1319, 1568],
+      [988, 1245, 1480, 1976],
     ];
     const notes = scales[kindIndex % scales.length];
     notes.forEach((n, i) => {
@@ -267,6 +271,91 @@ export class AudioEngine {
 
   ui() {
     this.blip(1200, { type: "sine", dur: 0.045, gain: 0.07 });
+  }
+
+  /* ---------------- v2.0.0 sounds ---------------- */
+
+  /** Cascade 連擊: escalating arpeggio, higher pitch for every extra link in the chain. */
+  cascade(level: number) {
+    const lv = Math.max(2, Math.min(8, Math.floor(level)));
+    const base = 660 * Math.pow(2, (lv - 2) * 0.26);
+    const steps = [1, 1.25, 1.5, 2];
+    steps.forEach((m, i) => {
+      this.blip(base * m, { type: "triangle", dur: 0.16, gain: 0.17, delay: i * 0.045 });
+      this.blip(base * m * 2, { type: "sine", dur: 0.12, gain: 0.07, delay: i * 0.045 });
+    });
+    this.noise({ dur: 0.14, gain: 0.05, freq: 8000 + lv * 400, q: 2.5 });
+  }
+
+  /** Lucky Wheel spin: fast rising tick sequence + shimmer. */
+  luckySpin() {
+    for (let i = 0; i < 10; i += 1) {
+      this.blip(700 + i * 140, { type: "square", dur: 0.045, gain: 0.06, delay: i * 0.055 });
+    }
+    this.blip(420, { type: "sawtooth", dur: 0.5, gain: 0.09, slideTo: 1680, delay: 0.05 });
+    this.noise({ dur: 0.4, gain: 0.06, freq: 5200, q: 1.6, slideTo: 9500 });
+  }
+
+  /** Giant gold bullion pays out. */
+  bullion() {
+    const notes = [523, 659, 784, 1046, 1318, 1568];
+    notes.forEach((n, i) => {
+      this.blip(n, { type: "triangle", dur: 0.3, gain: 0.2, delay: i * 0.06 });
+      this.blip(n * 2, { type: "sine", dur: 0.24, gain: 0.09, delay: i * 0.06 });
+    });
+    this.blip(90, { type: "sine", dur: 0.55, gain: 0.28, slideTo: 50 });
+    this.noise({ dur: 0.45, gain: 0.12, type: "lowpass", freq: 1400, q: 0.7, slideTo: 300, delay: 0.06 });
+  }
+
+  heavyDrop() {
+    this.blip(520, { type: "triangle", dur: 0.12, gain: 0.16, slideTo: 260 });
+    this.blip(130, { type: "sine", dur: 0.16, gain: 0.2, slideTo: 80 });
+    this.noise({ dur: 0.06, gain: 0.08, freq: 1500, q: 1.2 });
+  }
+
+  spreadDrop() {
+    for (let i = 0; i < 3; i += 1) {
+      this.blip(760 + i * 130, { type: "triangle", dur: 0.07, gain: 0.1, slideTo: 520 + i * 120, delay: i * 0.03 });
+    }
+    this.noise({ dur: 0.05, gain: 0.05, freq: 2600, q: 1.5 });
+  }
+
+  megaDrop() {
+    this.blip(320, { type: "sawtooth", dur: 0.26, gain: 0.16, slideTo: 140 });
+    this.blip(70, { type: "sine", dur: 0.34, gain: 0.24, slideTo: 42 });
+    this.noise({ dur: 0.18, gain: 0.1, freq: 900, q: 1, slideTo: 300 });
+  }
+
+  megaImpact() {
+    this.blip(58, { type: "sine", dur: 0.55, gain: 0.34, slideTo: 32 });
+    this.noise({ dur: 0.4, gain: 0.26, type: "lowpass", freq: 700, q: 0.8, slideTo: 120 });
+    for (let i = 0; i < 6; i += 1) {
+      this.blip(1500 + Math.random() * 1600, { type: "triangle", dur: 0.07, gain: 0.07, delay: 0.03 + i * 0.035 });
+    }
+  }
+
+  missionComplete() {
+    const notes = [784, 988, 1175, 1568];
+    notes.forEach((n, i) => {
+      this.blip(n, { type: "triangle", dur: 0.2, gain: 0.17, delay: i * 0.07 });
+      this.blip(n * 1.5, { type: "sine", dur: 0.18, gain: 0.07, delay: i * 0.07 + 0.02 });
+    });
+  }
+
+  rankUp() {
+    const seq: Array<[number, number]> = [
+      [523, 0],
+      [659, 0.1],
+      [784, 0.2],
+      [1046, 0.3],
+      [1318, 0.42],
+      [1568, 0.56],
+    ];
+    for (const [f, d] of seq) {
+      this.blip(f, { type: "sawtooth", dur: 0.3, gain: 0.13, delay: d });
+      this.blip(f * 0.5, { type: "triangle", dur: 0.32, gain: 0.1, delay: d });
+    }
+    this.noise({ dur: 0.7, gain: 0.08, freq: 1500, q: 0.8, slideTo: 8000, delay: 0.1 });
   }
 
   dispose() {

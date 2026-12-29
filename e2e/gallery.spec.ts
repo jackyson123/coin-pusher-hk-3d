@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { advance, boot, collectErrors, seedSave, state, tap } from "./helpers";
 
 test.describe("prize gallery, save data and persistence", () => {
-  test("gallery modal lists all six HK charms with collected counts from the save", async ({ page, isMobile }) => {
+  test("gallery modal lists all ten HK charms with collected counts from the save", async ({ page, isMobile }) => {
     const errors = collectErrors(page);
     await seedSave(page, {
       coins: 150,
@@ -25,15 +25,18 @@ test.describe("prize gallery, save data and persistence", () => {
 
     await tap(page, "gallery-button", isMobile);
     await expect(page.getByTestId("gallery-modal")).toBeVisible();
-    for (const id of ["bun", "fishball", "bag", "milktea", "cat", "sign"]) {
+    for (const id of ["bun", "fishball", "bag", "milktea", "cat", "sign", "tart", "rice", "light", "tram"]) {
       await expect(page.getByTestId(`prize-card-${id}`)).toBeVisible();
     }
+    await expect(page.getByTestId("gallery-modal")).toContainText("已收藏 2 / 10 款");
     await expect(page.getByTestId("prize-card-bun")).toContainText("菠蘿油");
     await expect(page.getByTestId("prize-card-bun")).toContainText("已收藏 ×2");
     await expect(page.getByTestId("prize-card-cat")).toContainText("已收藏 ×1");
     await expect(page.getByTestId("prize-card-bag")).toContainText("未收藏");
     await expect(page.getByTestId("prize-card-bag")).toHaveClass(/locked/);
     await expect(page.getByTestId("prize-card-sign")).toContainText("霓虹小巴牌");
+    await expect(page.getByTestId("prize-card-tart")).toContainText("酥皮蛋撻");
+    await expect(page.getByTestId("prize-card-tram")).toContainText("叮叮電車模型");
 
     await tap(page, "gallery-close", isMobile);
     await expect(page.getByTestId("gallery-modal")).toHaveCount(0);

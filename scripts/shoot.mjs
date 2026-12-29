@@ -1,5 +1,5 @@
 /**
- * README / delivery screenshots for 旺角推銀機王 3D.
+ * README / delivery screenshots for 旺角推銀機王 3D (v2.0.0).
  *
  *   node scripts/shoot.mjs                               (boots `next start` on port 3432, then shoots)
  *   BASE=https://coin-pusher-hk-3d.vercel.app node scripts/shoot.mjs   (shoot the live site)
@@ -83,28 +83,61 @@ for (const t of TARGETS) {
   await page.evaluate(() => window.__coinPusher.advance(1.2));
   await page.waitForTimeout(1400);
 
-  // 1) fresh machine, all six HK coins in the pile
+  // 1) fresh machine: pile, three prizes, neon gachapon capsule, JACKPOT gate
   const playPath = `${OUT}/${t.name}-play.png`;
   await shot(page, playPath);
 
-  // 2) action: drop a spread of coins and let the pile push
+  // 2) action: drop a spread of coins, then special coins (heavy + mega + spread) and let the pile push.
+  //    Drops pick an x that avoids the moving FEVER ring and JACKPOT gate so the frame stays clean
+  //    (no surprise fever / lucky wheel covering the action shot).
   await page.evaluate(() => {
     const api = window.__coinPusher;
+    const dropAway = (x) => {
+      const s = api.snapshot();
+      let ax = x;
+      const slotAhead = s.slotX + s.slotVx * 0.17;
+      if (Math.abs(ax - slotAhead) < 1.05) ax = ax >= 0 ? ax - 1.9 : ax + 1.9;
+      const gateAhead = s.lucky.gateX + s.lucky.gateVx * 0.17;
+      if (Math.abs(ax - gateAhead) < 0.75) ax = ax >= 0 ? ax - 1.4 : ax + 1.4;
+      return api.dropAt(Math.max(-2.9, Math.min(2.9, ax)));
+    };
     const xs = [-2.2, 2.2, -1.3, 1.3, -0.4, 0.4, 0, -2.6, 2.6, -1.8, 1.8, -0.9, 0.9];
     for (const x of xs) {
-      api.dropAt(x);
+      dropAway(x);
       api.advance(0.24);
     }
+    api.setCoinMode("heavy");
+    dropAway(1.2);
+    api.advance(0.3);
+    api.setCoinMode("spread");
+    dropAway(-1.1);
+    api.advance(0.35);
+    api.setCoinMode("mega");
+    dropAway(0.1);
+    api.advance(1.1);
+    api.setCoinMode("normal");
     api.advance(1.6);
   });
-  await page.waitForTimeout(1300);
+  await page.waitForTimeout(1500);
   const actionPath = `${OUT}/${t.name}-action.png`;
   await shot(page, actionPath);
 
-  // 3) fever mode: thread the moving ring until it fills
+  // 3) lucky wheel overlay (forced to the $50 gold bullion for a photogenic frame; shot at result)
   await page.evaluate(() => {
     const api = window.__coinPusher;
-    for (let i = 0; i < 14; i += 1) {
+    api.triggerLucky("bullion");
+    api.advance(0.7);
+  });
+  await page.waitForSelector('[data-testid="lucky-result"]', { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(250);
+  const luckyPath = `${OUT}/${t.name}-lucky.png`;
+  await shot(page, luckyPath);
+  await page.waitForTimeout(2600);
+
+  // 4) fever mode: thread the moving ring until it fills
+  await page.evaluate(() => {
+    const api = window.__coinPusher;
+    for (let i = 0; i < 16; i += 1) {
       const s = api.snapshot();
       if (s.feverActive) break;
       const x = Math.max(-3, Math.min(3, s.slotX + s.slotVx * 0.115));
@@ -129,32 +162,39 @@ for (const t of TARGETS) {
       prizes: s.prizesWon,
       calls: s.diagnostics.calls,
       triangles: s.diagnostics.triangles,
+      rank: s.rank.name,
+      cascadeBest: s.cascade.best,
+      luckySpins: s.lucky.spins,
       banner: document.querySelector('[data-testid="fever-banner"]')?.className ?? "",
     };
   });
 
-  // 4) prize gallery modal (with a seeded collection so the cards show counts)
-  await page.evaluate(() => window.__coinPusher.resetSave());
+  // 5) prize gallery modal (10 HK collectibles, with a seeded collection so some cards show counts)
+  await page.evaluate(() => {
+    window.__coinPusher.resetSave();
+  });
   await page.getByTestId("gallery-button").click();
   await page.waitForTimeout(700);
   const galleryPath = `${OUT}/${t.name}-gallery.png`;
   await shot(page, galleryPath);
 
   results[t.name] = { status, errors, finalSnap };
-  console.log(`[${t.name}] status=${status} errors=${errors.length}`, JSON.stringify(finalSnap).slice(0, 260));
+  console.log(`[${t.name}] status=${status} errors=${errors.length}`, JSON.stringify(finalSnap).slice(0, 300));
   await context.close();
 }
 
 await browser.close();
 if (server) server.kill();
 
-// delivery copies for the user
+// delivery copies for the user (local shoot)
 if (!LIVE) {
   try {
     copyFileSync(`${OUT}/desktop-play.png`, "/workspace/downloads/coin-pusher-hk-3d-desktop.png");
     copyFileSync(`${OUT}/mobile-play.png`, "/workspace/downloads/coin-pusher-hk-3d-mobile.png");
     copyFileSync(`${OUT}/tablet-play.png`, "/workspace/downloads/coin-pusher-hk-3d-tablet.png");
     copyFileSync(`${OUT}/desktop-fever.png`, "/workspace/downloads/coin-pusher-hk-3d-fever.png");
+    copyFileSync(`${OUT}/desktop-action.png`, "/workspace/downloads/coin-pusher-hk-3d-v2-desktop.png");
+    copyFileSync(`${OUT}/mobile-action.png`, "/workspace/downloads/coin-pusher-hk-3d-v2-mobile.png");
     console.log("copied delivery screenshots to /workspace/downloads/coin-pusher-hk-3d-*.png");
   } catch (err) {
     console.log("copy failed", String(err));

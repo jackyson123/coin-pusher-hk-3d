@@ -1,4 +1,14 @@
-export type PrizeId = "bun" | "fishball" | "bag" | "milktea" | "cat" | "sign";
+export type PrizeId =
+  | "bun"
+  | "fishball"
+  | "bag"
+  | "milktea"
+  | "cat"
+  | "sign"
+  | "tart"
+  | "rice"
+  | "light"
+  | "tram";
 
 export interface PrizeDef {
   id: PrizeId;
@@ -87,6 +97,54 @@ export const PRIZE_CATALOG: readonly PrizeDef[] = [
     accent: "#ff4d6d",
     blurb: "旺角—荃灣 紅色小巴",
   },
+  {
+    id: "tart",
+    name: "酥皮蛋撻",
+    nameEn: "Egg Tart",
+    emoji: "🥧",
+    score: 900,
+    bonusCoins: 8,
+    mass: 1.1,
+    half: [0.24, 0.11, 0.24],
+    accent: "#ffcf5c",
+    blurb: "酥皮千層，蛋漿焦香",
+  },
+  {
+    id: "rice",
+    name: "叉燒煎蛋飯",
+    nameEn: "Char Siu Rice Bowl",
+    emoji: "🍚",
+    score: 1100,
+    bonusCoins: 9,
+    mass: 1.6,
+    half: [0.24, 0.2, 0.24],
+    accent: "#ff7a59",
+    blurb: "叉燒半肥瘦，煎蛋太陽花",
+  },
+  {
+    id: "light",
+    name: "港式紅綠燈",
+    nameEn: "HK Traffic Light",
+    emoji: "🚦",
+    score: 1000,
+    bonusCoins: 9,
+    mass: 1.3,
+    half: [0.12, 0.3, 0.1],
+    accent: "#4ade80",
+    blurb: "黃黑燈箱，紅黃綠三燈",
+  },
+  {
+    id: "tram",
+    name: "叮叮電車模型",
+    nameEn: "HK Double-Decker Tram",
+    emoji: "🚋",
+    score: 1800,
+    bonusCoins: 14,
+    mass: 1.8,
+    half: [0.34, 0.27, 0.16],
+    accent: "#3ddc84",
+    blurb: "綠色雙層電車，叮叮過海",
+  },
 ] as const;
 
 export function prizeById(id: PrizeId): PrizeDef {
@@ -96,5 +154,5 @@ export function prizeById(id: PrizeId): PrizeDef {
 }
 
 export function emptyCollection(): Record<PrizeId, number> {
-  return { bun: 0, fishball: 0, bag: 0, milktea: 0, cat: 0, sign: 0 };
+  return { bun: 0, fishball: 0, bag: 0, milktea: 0, cat: 0, sign: 0, tart: 0, rice: 0, light: 0, tram: 0 };
 }

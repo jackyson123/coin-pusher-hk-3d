@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "旺角推銀機王 3D · Coin Pusher HK 3D",
   description:
-    "港式霓虹機舖 3D 物理推銀機街機遊戲：瞄準移動 Fever 光圈投幣、推郁成山港幣同 6 款香港獎品（菠蘿油、魚蛋串、紅白藍膠袋、凍奶茶、招財貓、霓虹小巴牌），儲滿 Fever 觸發 20 金幣雨＋側牆升起＋雙倍分數！A neon Mong Kok arcade 3D coin pusher built with Next.js, Three.js, cannon-es physics and Web Audio.",
+    "港式霓虹機舖 3D 物理推銀機街機遊戲：瞄準移動 Fever 光圈投幣、推郁成山港幣同 10 款香港精品（菠蘿油、魚蛋串、紅白藍膠袋、凍奶茶、招財貓、霓虹小巴牌、酥皮蛋撻、叉燒煎蛋飯、港式紅綠燈、叮叮電車模型），儲滿 Fever 觸發 20 金幣雨＋側牆升起＋雙倍分數！v2.0.0 加入轉轉幸運輪＋$50 巨型金磚、JACKPOT 感應閘、特殊功能幣切換、Cascade 連擊、即場任務同機舖稱號。A neon Mong Kok arcade 3D coin pusher built with Next.js, Three.js, cannon-es physics and Web Audio.",
   applicationName: "旺角推銀機王 3D",
   metadataBase: new URL("https://coin-pusher-hk-3d.vercel.app"),
   authors: [{ name: "Jacky", url: "https://github.com/jackyson123" }],
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   ],
   openGraph: {
     title: "旺角推銀機王 3D · Coin Pusher HK 3D",
-    description: "霓虹機舖 3D 物理推銀機：投幣、推銀、集齊 6 款香港獎品，Fever 金幣雨大爆發！",
+    description: "霓虹機舖 3D 物理推銀機：投幣、推銀、集齊 10 款香港精品，轉幸運輪抽 $50 金磚、Fever 金幣雨大爆發！",
     type: "website",
     locale: "zh_HK",
     images: ["/og.png"],
@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "旺角推銀機王 3D · Coin Pusher HK 3D",
-    description: "霓虹機舖 3D 物理推銀機：投幣、推銀、集齊 6 款香港獎品，Fever 金幣雨大爆發！",
+    description: "霓虹機舖 3D 物理推銀機：投幣、推銀、集齊 10 款香港精品，轉幸運輪抽 $50 金磚、Fever 金幣雨大爆發！",
     images: ["/og.png"],
   },
   icons: { icon: "/icon.svg" },

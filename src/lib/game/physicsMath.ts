@@ -1,4 +1,4 @@
-import { COIN_TYPES, TABLE, type CoinTypeDef } from "./constants";
+import { COIN_TYPES, JACKPOT, TABLE, type CoinTypeDef } from "./constants";
 import type { Rng } from "./rng";
 
 const PUSH_DELTA = TABLE.PUSHER_ZMAX - TABLE.PUSHER_ZMIN;
@@ -42,6 +42,24 @@ export function isSlotHit(coinX: number, coinZ: number, slotCentreX: number): bo
   return (
     Math.abs(coinX - slotCentreX) <= TABLE.SLOT_RADIUS &&
     Math.abs(coinZ - TABLE.SLOT_Z) <= TABLE.SLOT_DEPTH
+  );
+}
+
+/** JACKPOT gate centre x at time t (golden ring that spins the Lucky Wheel). */
+export function jackpotGateX(t: number): number {
+  return JACKPOT.AMP * Math.sin(JACKPOT.OMEGA * t + JACKPOT.PHASE);
+}
+
+/** JACKPOT gate velocity dx/dt at time t. */
+export function jackpotGateVx(t: number): number {
+  return JACKPOT.AMP * JACKPOT.OMEGA * Math.cos(JACKPOT.OMEGA * t + JACKPOT.PHASE);
+}
+
+/** True when a coin crossing the JACKPOT plane at (x, z) passes through the gate. */
+export function isJackpotGateHit(coinX: number, coinZ: number, gateCentreX: number): boolean {
+  return (
+    Math.abs(coinX - gateCentreX) <= JACKPOT.RADIUS &&
+    Math.abs(coinZ - JACKPOT.Z) <= JACKPOT.DEPTH
   );
 }
 

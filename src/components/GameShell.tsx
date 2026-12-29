@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { EngineSnapshot, GameEvent } from "@/lib/game/types";
+import type { LuckyOutcome } from "@/lib/game/lucky";
+import type { CoinMode } from "@/lib/game/specialCoins";
 import { CoinPusherEngine } from "@/lib/scene/engine";
 import { GalleryModal } from "./GalleryModal";
 import { Hud } from "./Hud";
+import { LuckyWheel, type LuckySpinData } from "./LuckyWheel";
 
 interface Popup {
   id: number;
@@ -30,6 +33,10 @@ export interface CoinPusherHook {
   unlockAudio: () => void;
   advance: (seconds: number) => void;
   debugCoins: () => Array<{ x: number; y: number; z: number }>;
+  debugBonus: () => Array<{ kind: "capsule" | "bullion"; x: number; y: number; z: number; state: string }>;
+  setCoinMode: (mode: CoinMode) => CoinMode;
+  triggerLucky: (outcome?: LuckyOutcome | null) => LuckyOutcome | null;
+  spawnCapsule: (x: number, z: number, y?: number) => boolean;
 }
 
 declare global {
@@ -48,6 +55,8 @@ export function GameShell() {
   const [popups, setPopups] = useState<Popup[]>([]);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [luckySpin, setLuckySpin] = useState<LuckySpinData | null>(null);
+  const luckyDetailRef = useRef<string>("");
   const galleryOpenRef = useRef(false);
   useEffect(() => {
     galleryOpenRef.current = galleryOpen;
@@ -72,7 +81,7 @@ export function GameShell() {
     (e: GameEvent) => {
       switch (e.type) {
         case "coinWon":
-          pushPopup(`+$${e.value}`, `+${e.score.toLocaleString("en-US")}`, "#ffe66d", e.sx, e.sy, e.value >= 10 ? 40 : e.value >= 5 ? 34 : 28);
+          pushPopup(`+$${e.value}`, e.mult >= 2 ? `+${e.score.toLocaleString("en-US")} · ×${e.mult}` : `+${e.score.toLocaleString("en-US")}`, "#ffe66d", e.sx, e.sy, e.value >= 10 ? 40 : e.value >= 5 ? 34 : 28);
           break;
         case "prizeWon":
           pushPopup(`${e.emoji} ${e.name}！`, `+${e.score.toLocaleString("en-US")} 分 · +${e.coins} 金幣`, "#ff8af5", e.sx, e.sy, 34);
@@ -106,6 +115,48 @@ export function GameShell() {
           showToast(`🪙 已補充 ${e.amount} 個金幣`);
           break;
         case "shake":
+          break;
+        case "notice":
+          showToast(e.text);
+          break;
+        case "luckySpin": {
+          luckyDetailRef.current = "";
+          const id = idRef.current++;
+          setLuckySpin({ id, outcome: e.outcome, detail: "" });
+          if (e.source === "capsule") showToast("🎰 扭蛋推咗落出口！轉轉幸運輪…");
+          break;
+        }
+        case "luckyAward":
+          // patch the detail into the currently spinning wheel card
+          luckyDetailRef.current = e.detail;
+          setLuckySpin((prev) => (prev ? { ...prev, detail: e.detail } : prev));
+          if (e.coins > 0) showToast(`🎰 幸運輪：${e.detail}（+${e.coins} 金幣）`);
+          break;
+        case "bullionWon":
+          pushPopup(`🪙 +$${e.value} 金磚!`, `+${e.score.toLocaleString("en-US")}`, "#ffd23f", e.sx, e.sy, 42);
+          showToast(`🪙 巨型金磚推咗落嚟！+${e.value} 金幣`);
+          break;
+        case "bullionLost":
+          showToast("金磚跌咗落坑…下次再抽過");
+          break;
+        case "cascade":
+          pushPopup(`×${e.mult} CASCADE!`, `${e.count} 連擊`, "#b6ff5c", e.sx, e.sy, 38);
+          break;
+        case "missionProgress":
+          break;
+        case "missionComplete":
+          showToast(`🎯 任務完成：${e.name}！+${e.reward} 金幣 → 下一個：${e.nextEmoji} ${e.nextName}`);
+          break;
+        case "rankUp":
+          showToast(`👑 機舖稱號升呢做「${e.name}」${e.emoji}！`);
+          break;
+        case "superPush":
+          showToast(`🚀 超級推力 ${e.seconds} 秒！推銀活塞加速 2 倍`);
+          break;
+        case "megaImpact":
+          pushPopup("💥 巨幣衝擊波！", undefined, "#ff6bd6", 0.5 * window.innerWidth, 0.5 * window.innerHeight, 30);
+          break;
+        case "coinMode":
           break;
       }
     },
@@ -148,6 +199,10 @@ export function GameShell() {
       unlockAudio: () => engine.unlockAudio(),
       advance: (seconds: number) => engine.advance(seconds),
       debugCoins: () => engine.debugCoins(),
+      debugBonus: () => engine.debugBonus(),
+      setCoinMode: (mode: CoinMode) => engine.setCoinMode(mode),
+      triggerLucky: (outcome?: LuckyOutcome | null) => engine.triggerLuckySpin("manual", outcome ?? null),
+      spawnCapsule: (x: number, z: number, y?: number) => engine.debugSpawnCapsule(x, z, y),
     };
     return () => {
       window.__coinPusher = undefined;
@@ -227,6 +282,22 @@ export function GameShell() {
         case "G":
           setGalleryOpen(true);
           break;
+        case "1":
+          engine.unlockAudio();
+          engine.setCoinMode("normal");
+          break;
+        case "2":
+          engine.unlockAudio();
+          engine.setCoinMode("heavy");
+          break;
+        case "3":
+          engine.unlockAudio();
+          engine.setCoinMode("spread");
+          break;
+        case "4":
+          engine.unlockAudio();
+          engine.setCoinMode("mega");
+          break;
       }
     };
     window.addEventListener("keydown", onKey);
@@ -253,6 +324,9 @@ export function GameShell() {
       />
 
       <Hud engineRef={engineRef} onOpenGallery={() => setGalleryOpen(true)} />
+
+      {/* 轉轉幸運輪 overlay (non-blocking) */}
+      <LuckyWheel spin={luckySpin} />
 
       {/* floating score popups */}
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">

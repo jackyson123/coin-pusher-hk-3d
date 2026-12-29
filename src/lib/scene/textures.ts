@@ -618,6 +618,86 @@ export function createMilkteaLabelTexture(): THREE.CanvasTexture {
   return toTexture(canvas, { srgb: true });
 }
 
+/* ------------------------------------------------------------------ */
+/* v2.0.0 prize textures: egg tart custard + double-decker tram        */
+/* ------------------------------------------------------------------ */
+
+export function createEggTartTexture(): THREE.CanvasTexture {
+  const S = 256;
+  const { canvas, ctx } = makeCanvas(S, S);
+  const g = ctx.createRadialGradient(S / 2, S / 2, 8, S / 2, S / 2, S / 2);
+  g.addColorStop(0, "#ffe27a");
+  g.addColorStop(0.55, "#ffc93c");
+  g.addColorStop(0.86, "#e08a1c");
+  g.addColorStop(1, "#a85a10");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  // caramelised baked spots on the custard
+  for (let i = 0; i < 26; i += 1) {
+    const a = (i * 137.5 * Math.PI) / 180;
+    const r = (((i * 37) % 100) / 100) * (S * 0.38);
+    const x = S / 2 + Math.cos(a) * r;
+    const y = S / 2 + Math.sin(a) * r;
+    ctx.fillStyle = i % 3 === 0 ? "rgba(120,58,6,0.55)" : "rgba(160,84,12,0.35)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 6 + (i % 4) * 3, 4 + (i % 3) * 2, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return toTexture(canvas, { srgb: true });
+}
+
+export function createTramSideTexture(): THREE.CanvasTexture {
+  const W = 512;
+  const H = 256;
+  const { canvas, ctx } = makeCanvas(W, H);
+  // classic Hong Kong tram green body
+  ctx.fillStyle = "#1f9a5c";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#f4e2b0";
+  ctx.fillRect(0, 0, W, 14);
+  ctx.fillRect(0, H - 14, W, 14);
+  // upper deck window band
+  ctx.fillStyle = "#0d2a1c";
+  ctx.fillRect(16, 26, W - 32, 84);
+  for (let i = 0; i < 7; i += 1) {
+    const wx = 24 + i * 68;
+    const wg = ctx.createLinearGradient(wx, 32, wx, 104);
+    wg.addColorStop(0, "#fff3b0");
+    wg.addColorStop(1, "#ffb347");
+    ctx.fillStyle = wg;
+    roundRect(ctx, wx, 34, 58, 68, 8);
+    ctx.fill();
+  }
+  // cream waistline
+  ctx.fillStyle = "#f4e2b0";
+  ctx.fillRect(0, 118, W, 12);
+  // lower deck windows
+  ctx.fillStyle = "#0d2a1c";
+  ctx.fillRect(16, 136, W - 32, 74);
+  for (let i = 0; i < 6; i += 1) {
+    const wx = 26 + i * 78;
+    const wg = ctx.createLinearGradient(wx, 142, wx, 204);
+    wg.addColorStop(0, "#d9f6ff");
+    wg.addColorStop(1, "#69c8ff");
+    ctx.fillStyle = wg;
+    roundRect(ctx, wx, 142, 66, 62, 6);
+    ctx.fill();
+  }
+  // destination board + "叮叮" lettering
+  ctx.fillStyle = "#0b1d14";
+  roundRect(ctx, W - 130, 122, 116, 22, 4);
+  ctx.fill();
+  ctx.fillStyle = "#ffe066";
+  ctx.font = `900 20px "Noto Sans HK", system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("叮叮 · 跑馬地", W - 72, 134);
+  ctx.fillStyle = "#ffe066";
+  ctx.font = `900 30px "Noto Sans HK", system-ui, sans-serif`;
+  ctx.fillText("香港電車", 92, 134);
+  return toTexture(canvas, { srgb: true });
+}
+
 export function disposeTextures(list: THREE.Texture[]) {
   for (const t of list) t.dispose();
 }

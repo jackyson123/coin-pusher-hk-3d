@@ -1,7 +1,34 @@
 import * as THREE from "three";
 import * as CANNON from "cannon-es";
 import { PRIZE_CATALOG, prizeById, type PrizeId } from "@/lib/game/catalog";
-import { COIN_TYPES, coinColliderHalf, FEVER, SCORE, TABLE } from "@/lib/game/constants";
+import { COIN_TYPES, coinColliderHalf, FEVER, JACKPOT, LUCKY, SCORE, SUPER_PUSH, TABLE } from "@/lib/game/constants";
+import {
+  cascadeMultiplier,
+  cascadeScore,
+  createCascadeState,
+  registerCascadeWin,
+  tickCascade,
+  type CascadeState,
+} from "@/lib/game/cascade";
+import {
+  coinModeById,
+  createModeCooldowns,
+  createModeDrops,
+  canUseMode,
+  scaledCoinCollider,
+  spreadOffsets,
+  tickModeCooldowns,
+  type CoinMode,
+} from "@/lib/game/specialCoins";
+import {
+  createMissionState,
+  currentMission,
+  recordMissionEvent,
+  type MissionEvent,
+  type MissionState,
+} from "@/lib/game/missions";
+import { ARCADE_RANKS, rankIndexFor, rankProgress } from "@/lib/game/ranks";
+import { luckyOutcomeById, parseLuckyOverride, spinLuckyWheel, type LuckyOutcome } from "@/lib/game/lucky";
 import {
   addFeverMeter,
   attemptShake,
@@ -18,7 +45,10 @@ import {
 import {
   buildInitialCoins,
   clampAim,
+  isJackpotGateHit,
   isSlotHit,
+  jackpotGateVx,
+  jackpotGateX,
   pickCoinType,
   pusherFrontZ,
   slotVx,
@@ -28,6 +58,7 @@ import { mulberry32, type Rng } from "@/lib/game/rng";
 import { clearSave, defaultSave, loadSave, writeSave, type SaveData } from "@/lib/game/storage";
 import type { EngineSnapshot, GameEvent } from "@/lib/game/types";
 import { AudioEngine } from "./audio";
+import { buildBonusKit, type BonusKit } from "./bonus";
 import { buildCabinet, type CabinetRefs } from "./cabinet";
 import { buildMaterialKit, type MaterialKit } from "./materials";
 import { buildPost, type PostRig } from "./post";
@@ -37,6 +68,11 @@ const FIXED_DT = 1 / 90;
 const MAX_SUBSTEPS = 4;
 const COIN_DROP_Z = TABLE.BED_FRONT_Z - 0.1;
 const PRIZE_DROP_Z = TABLE.BED_FRONT_Z - 0.08;
+const CAPSULE_DROP_Z = TABLE.BED_FRONT_Z - 0.06;
+const BULLION_DROP_Z = TABLE.BED_FRONT_Z - 0.06;
+const CAPSULE_HALF = 0.19;
+const MEGA_IMPACT_Y = 0.55;
+const MEGA_IMPACT_RADIUS = 1.9;
 
 interface CoinEntity {
   id: number;
@@ -45,7 +81,19 @@ interface CoinEntity {
   body: CANNON.Body;
   state: "live" | "scored" | "lost";
   slotChecked: boolean;
-  source: "initial" | "player" | "fever";
+  /** True once the coin crossed the JACKPOT gate plane (one check per coin). */
+  gateChecked: boolean;
+  /** True when this coin threaded the FEVER ring (so it cannot also trip the gate). */
+  slotHitFlag: boolean;
+  source: "initial" | "player" | "fever" | "bonus";
+  /** Special coin mode ("normal" for the weighted HK coins). */
+  special: CoinMode;
+  /** Visual / collider scale (1 for normal coins). */
+  scale: number;
+  /** Payout value when it falls off the front edge. */
+  value: number;
+  /** Mega impact coin shockwave already fired. */
+  impacted: boolean;
   bornY: number;
   stateAt: number;
   bornAt: number;
@@ -55,6 +103,24 @@ interface CoinEntity {
 interface PrizeEntity {
   id: number;
   kind: PrizeId;
+  body: CANNON.Body;
+  mesh: THREE.Group | null;
+  state: "live" | "scored" | "lost";
+  stateAt: number;
+  active: boolean;
+}
+
+interface CapsuleEntity {
+  id: number;
+  body: CANNON.Body;
+  mesh: THREE.Group | null;
+  state: "live" | "scored" | "lost";
+  stateAt: number;
+  active: boolean;
+}
+
+interface BullionEntity {
+  id: number;
   body: CANNON.Body;
   mesh: THREE.Group | null;
   state: "live" | "scored" | "lost";
@@ -83,6 +149,7 @@ export class CoinPusherEngine {
   private kit: MaterialKit | null = null;
   private cabinet: CabinetRefs | null = null;
   private prizeKit: PrizeKit | null = null;
+  private bonusKit: BonusKit | null = null;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private coinMeshes: THREE.InstancedMesh[] = [];
   private baseCamPos = new THREE.Vector3(0, 6, 8.5);
@@ -107,14 +174,30 @@ export class CoinPusherEngine {
   private freeSlots: number[][] = [];
   private activeCoins: CoinEntity[] = [];
   private activePrizes: PrizeEntity[] = [];
+  private capsules: CapsuleEntity[] = [];
+  private bullions: BullionEntity[] = [];
   private nextEntityId = 1;
   private lastCoin: CoinEntity | null = null;
   private lastDropInfo: EngineSnapshot["lastDrop"] = null;
+  private lastWin: EngineSnapshot["lastWin"] = null;
 
   // Game state
   private save: SaveData;
   private fever: FeverState;
   private shake: ShakeState;
+  private cascade: CascadeState;
+  private mission: MissionState;
+  private coinMode: CoinMode = "normal";
+  private modeCooldowns: Record<CoinMode, number> = createModeCooldowns();
+  private modeDrops: Record<CoinMode, number> = createModeDrops();
+  private lastLucky: LuckyOutcome | null = null;
+  private luckyOverride: LuckyOutcome | null = null;
+  private bullionWon = 0;
+  private superPushLeft = 0;
+  private megaImpacts = 0;
+  private jackpotCooldown = 0;
+  private capsuleRestock = 0;
+  private pusherTime = 0;
   private aimX = 0;
   private autoDrop = false;
   private dropCooldown = 0;
@@ -164,6 +247,14 @@ export class CoinPusherEngine {
     this.save = loadSave();
     this.fever = createFeverState(this.save.feverCount);
     this.shake = createShakeState();
+    this.cascade = createCascadeState(this.save.bestCascade);
+    this.mission = createMissionState(this.save.missionIndex, this.save.missionsDone);
+    this.save.rankIndex = Math.max(this.save.rankIndex, rankIndexFor(this.save.totalWon));
+    // Persist the migrated/sanitised save (v2.0.0 fields + derived rank) right away.
+    writeSave(this.save);
+    if (typeof window !== "undefined") {
+      this.luckyOverride = parseLuckyOverride(new URLSearchParams(window.location.search).get("lucky"));
+    }
     this.rngRuntime = mulberry32(((Date.now() & 0xffffffff) ^ 0x9e3779b9) >>> 0);
     this.audio.setMuted(this.save.muted);
 
@@ -290,9 +381,12 @@ export class CoinPusherEngine {
     const world = this.world;
     if (!shelf || !world) return;
     this.simTime += FIXED_DT;
-    const t = this.simTime;
+    // 超級推力 Super Push: the whole pusher cycle runs at double speed.
+    const pushSpeed = this.superPushLeft > 0 ? SUPER_PUSH.SPEED : 1;
+    this.pusherTime += FIXED_DT * pushSpeed;
+    const t = this.pusherTime;
     const c0 = pusherFrontZ(t) - TABLE.PUSHER_DEPTH / 2;
-    const c1 = pusherFrontZ(t + FIXED_DT) - TABLE.PUSHER_DEPTH / 2;
+    const c1 = pusherFrontZ(t + FIXED_DT * pushSpeed) - TABLE.PUSHER_DEPTH / 2;
     shelf.position.z = c0;
     shelf.velocity.z = (c1 - c0) / FIXED_DT;
 
@@ -374,6 +468,8 @@ export class CoinPusherEngine {
 
     this.cabinet = buildCabinet(scene, kit, this.quality);
     this.prizeKit = buildPrizeKit();
+    this.bonusKit = buildBonusKit();
+    scene.add(this.bonusKit.gate);
     this.post = buildPost(renderer, scene, camera, { quality: this.quality, width: 2, height: 2 });
 
     // coin instanced meshes
@@ -398,10 +494,24 @@ export class CoinPusherEngine {
         scene.add(p.mesh);
       }
     }
+    for (const c of this.capsules) {
+      if (c.active && !c.mesh) {
+        c.mesh = this.bonusKit.buildCapsule();
+        scene.add(c.mesh);
+      }
+    }
+    for (const b of this.bullions) {
+      if (b.active && !b.mesh) {
+        b.mesh = this.bonusKit.buildBullion();
+        scene.add(b.mesh);
+      }
+    }
 
     this.resize();
     for (const c of this.activeCoins) this.writeCoinMatrix(c);
     for (const p of this.activePrizes) this.syncPrizeMesh(p);
+    for (const c of this.capsules) this.syncBonusMesh(c);
+    for (const b of this.bullions) this.syncBonusMesh(b);
   }
 
   private teardownGL() {
@@ -413,6 +523,19 @@ export class CoinPusherEngine {
           p.mesh = null;
         }
       }
+      for (const c of this.capsules) {
+        if (c.mesh) {
+          scene.remove(c.mesh);
+          c.mesh = null;
+        }
+      }
+      for (const b of this.bullions) {
+        if (b.mesh) {
+          scene.remove(b.mesh);
+          b.mesh = null;
+        }
+      }
+      if (this.bonusKit) scene.remove(this.bonusKit.gate);
       for (const m of this.coinMeshes) {
         scene.remove(m);
         m.dispose();
@@ -422,12 +545,14 @@ export class CoinPusherEngine {
     this.cabinet?.dispose();
     this.post?.dispose();
     this.prizeKit?.dispose();
+    this.bonusKit?.dispose();
     this.kit?.dispose();
     this.envRT?.dispose();
     this.renderer?.dispose();
     this.cabinet = null;
     this.post = null;
     this.prizeKit = null;
+    this.bonusKit = null;
     this.kit = null;
     this.envRT = null;
     this.scene = null;
@@ -489,6 +614,8 @@ export class CoinPusherEngine {
       { kind: "milktea", x: 2.0, z: 1.75 },
     ];
     for (const p of initialPrizes) this.spawnPrize(p.kind, p.x, p.z, undefined, 0.12, 0);
+    // v2.0.0: one neon gachapon capsule on the bed — push it off to spin the Lucky Wheel
+    this.spawnCapsule(-2.3, 1.85);
   }
 
   private onCoinCollide = (e: { contact?: { getImpactVelocityAlongNormal(): number } }) => {
@@ -515,6 +642,8 @@ export class CoinPusherEngine {
     vx: number,
     vy: number,
     vz: number,
+    special: CoinMode = "normal",
+    specialValue?: number,
   ): CoinEntity | null {
     const world = this.world;
     if (!world) return null;
@@ -522,9 +651,23 @@ export class CoinPusherEngine {
     const free = this.freeSlots[typeIndex];
     if (!free || free.length === 0) return null;
     const slot = free.pop()!;
-    const [hx, hy, hz] = coinColliderHalf(def);
+    const modeDef = special === "normal" ? null : coinModeById(special);
+    const scale = modeDef ? modeDef.radiusScale : 1;
+    const massScale = modeDef ? modeDef.massScale : 1;
+    let hx: number;
+    let hy: number;
+    let hz: number;
+    if (modeDef) {
+      const col = scaledCoinCollider(def.radius, scale);
+      hx = col.hx;
+      hy = col.hy;
+      hz = col.hx;
+    } else {
+      [hx, hy, hz] = coinColliderHalf(def);
+    }
+    const value = specialValue ?? (modeDef && modeDef.value > 0 ? modeDef.value : def.value);
     const body = new CANNON.Body({
-      mass: def.mass,
+      mass: def.mass * massScale,
       material: this.cm.coin,
       shape: new CANNON.Box(new CANNON.Vec3(hx, hy, hz)),
       position: new CANNON.Vec3(x, y, z),
@@ -544,7 +687,13 @@ export class CoinPusherEngine {
       body,
       state: "live",
       slotChecked: false,
+      gateChecked: false,
+      slotHitFlag: false,
       source,
+      special,
+      scale,
+      value,
+      impacted: false,
       bornY: y,
       stateAt: this.simTime,
       bornAt: this.simTime,
@@ -562,6 +711,7 @@ export class CoinPusherEngine {
     const q = e.body.quaternion;
     this.tmpPos.set(p.x, p.y, p.z);
     this.tmpQuat.set(q.x, q.y, q.z, q.w);
+    this.tmpOne.set(e.scale, e.scale, e.scale);
     this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpOne);
     mesh.setMatrixAt(e.slot, this.tmpMat);
     mesh.instanceMatrix.needsUpdate = true;
@@ -636,6 +786,93 @@ export class CoinPusherEngine {
     this.activePrizes.splice(index, 1);
   }
 
+  /* ---------------- v2.0.0 bonus entities: capsule + bullion ---------------- */
+
+  private countLiveCapsules(): number {
+    let n = 0;
+    for (const c of this.capsules) if (c.state === "live") n += 1;
+    return n;
+  }
+
+  private spawnCapsule(x: number, z: number, y = 0.21, vy = 0): CapsuleEntity | null {
+    const world = this.world;
+    if (!world) return null;
+    if (this.countLiveCapsules() >= JACKPOT.MAX_CAPSULES) return null;
+    const body = new CANNON.Body({
+      mass: 1.25,
+      material: this.cm.prize,
+      shape: new CANNON.Box(new CANNON.Vec3(CAPSULE_HALF, CAPSULE_HALF, CAPSULE_HALF)),
+      position: new CANNON.Vec3(x, y, z),
+      linearDamping: 0.06,
+      angularDamping: 0.5,
+      allowSleep: false,
+    });
+    body.quaternion.setFromEuler(0, this.rngRuntime() * Math.PI * 2, 0);
+    body.velocity.set(0, vy, 0);
+    body.addEventListener("collide", this.onPrizeCollide);
+    world.addBody(body);
+    const mesh = this.bonusKit && this.scene ? this.bonusKit.buildCapsule() : null;
+    if (mesh && this.scene) this.scene.add(mesh);
+    const entity: CapsuleEntity = { id: this.nextEntityId++, body, mesh, state: "live", stateAt: this.simTime, active: true };
+    this.capsules.push(entity);
+    this.syncBonusMesh(entity);
+    return entity;
+  }
+
+  private deactivateCapsule(c: CapsuleEntity, index: number) {
+    c.active = false;
+    this.world?.removeBody(c.body);
+    if (c.mesh && this.scene) this.scene.remove(c.mesh);
+    c.mesh = null;
+    this.capsules.splice(index, 1);
+  }
+
+  private spawnBullion(): BullionEntity | null {
+    const world = this.world;
+    if (!world) return null;
+    let live = 0;
+    for (const b of this.bullions) if (b.state === "live") live += 1;
+    if (live >= LUCKY.BULLION_MAX) return null;
+    const half = LUCKY.BULLION_HALF;
+    const x = (this.rngRuntime() * 2 - 1) * 1.5;
+    // The bullion uses the COIN contact material (low bed/coin friction) so it
+    // slides with the pile like a giant heavy coin and shoves the wave forward.
+    const body = new CANNON.Body({
+      mass: LUCKY.BULLION_MASS,
+      material: this.cm.coin,
+      shape: new CANNON.Box(new CANNON.Vec3(half[0], half[1], half[2])),
+      position: new CANNON.Vec3(x, 2.6, 1.95),
+      linearDamping: 0.015,
+      angularDamping: 0.5,
+      allowSleep: false,
+    });
+    body.velocity.set(0, -2.2, 0);
+    body.addEventListener("collide", this.onPrizeCollide);
+    world.addBody(body);
+    const mesh = this.bonusKit && this.scene ? this.bonusKit.buildBullion() : null;
+    if (mesh && this.scene) this.scene.add(mesh);
+    const entity: BullionEntity = { id: this.nextEntityId++, body, mesh, state: "live", stateAt: this.simTime, active: true };
+    this.bullions.push(entity);
+    this.syncBonusMesh(entity);
+    return entity;
+  }
+
+  private deactivateBullion(b: BullionEntity, index: number) {
+    b.active = false;
+    this.world?.removeBody(b.body);
+    if (b.mesh && this.scene) this.scene.remove(b.mesh);
+    b.mesh = null;
+    this.bullions.splice(index, 1);
+  }
+
+  private syncBonusMesh(e: CapsuleEntity | BullionEntity) {
+    if (!e.mesh) return;
+    const pos = e.body.position;
+    const q = e.body.quaternion;
+    e.mesh.position.set(pos.x, pos.y, pos.z);
+    e.mesh.quaternion.set(q.x, q.y, q.z, q.w);
+  }
+
   /* ================================================================ */
   /* Gameplay actions                                                  */
   /* ================================================================ */
@@ -681,6 +918,14 @@ export class CoinPusherEngine {
     return this.activeCoins.filter((c) => c.state === "live").map((c) => ({ x: Math.round(c.body.position.x * 100) / 100, y: Math.round(c.body.position.y * 100) / 100, z: Math.round(c.body.position.z * 100) / 100 }));
   }
 
+  /** Bonus entity positions (capsules + bullion) for diagnostics / tests. */
+  debugBonus(): Array<{ kind: "capsule" | "bullion"; x: number; y: number; z: number; state: string }> {
+    const out: Array<{ kind: "capsule" | "bullion"; x: number; y: number; z: number; state: string }> = [];
+    for (const c of this.capsules) out.push({ kind: "capsule", x: Math.round(c.body.position.x * 100) / 100, y: Math.round(c.body.position.y * 100) / 100, z: Math.round(c.body.position.z * 100) / 100, state: c.state });
+    for (const b of this.bullions) out.push({ kind: "bullion", x: Math.round(b.body.position.x * 100) / 100, y: Math.round(b.body.position.y * 100) / 100, z: Math.round(b.body.position.z * 100) / 100, state: b.state });
+    return out;
+  }
+
   /** Deterministically advance the simulation without waiting on real-time frames (tests / automation). */
   advance(seconds: number): void {
     if (!this.running) return;
@@ -690,43 +935,190 @@ export class CoinPusherEngine {
     for (let i = 0; i < steps; i += 1) this.update(dt);
   }
 
-  /** Drop a coin at world x (clamped to the chute range). */
+  /** Drop a coin at world x (clamped to the chute range). Uses the selected special coin mode when ready. */
   dropAt(x: number): boolean {
     const ax = clampAim(x);
     this.aimX = ax;
     if (!this.canDrop()) return false;
-    if (this.save.coins < 1) return false;
-    const typeIndex = this.pickDropType();
-    if (typeIndex < 0) {
-      this.emit({ type: "full" });
+
+    // Special mode on cooldown / not enough coins for its cost falls back to a normal coin.
+    let mode: CoinMode = this.coinMode;
+    if (mode !== "normal") {
+      const wanted = coinModeById(mode);
+      if (!canUseMode(wanted, this.modeCooldowns[mode], this.save.coins)) mode = "normal";
+    }
+    const modeDef = coinModeById(mode);
+    if (this.save.coins < modeDef.cost) {
+      this.emit({ type: "notice", text: "唔夠金幣！撳「補幣 +30」或者用普通港幣" });
       return false;
     }
-    const jitter = (this.rngRuntime() * 2 - 1) * TABLE.SPAWN_DRIFT;
-    const coin = this.spawnCoin(
-      typeIndex,
-      ax + jitter,
-      TABLE.CHUTE_Y,
-      TABLE.CHUTE_Z,
-      this.rngRuntime() * Math.PI * 2,
-      "player",
-      0,
-      -1.0,
-      0,
-    );
-    if (!coin) {
-      this.emit({ type: "full" });
-      return false;
+
+    const spawned: CoinEntity[] = [];
+    if (mode === "spread") {
+      for (const off of spreadOffsets(modeDef)) {
+        const typeIndex = this.pickDropType();
+        if (typeIndex < 0) break;
+        const tx = clampAim(ax + off);
+        const c = this.spawnCoin(
+          typeIndex,
+          tx,
+          TABLE.CHUTE_Y,
+          TABLE.CHUTE_Z,
+          this.rngRuntime() * Math.PI * 2,
+          "player",
+          Math.sign(off) * 0.8,
+          -1.0,
+          0,
+          "normal",
+        );
+        if (c) {
+          c.body.angularVelocity.set((this.rngRuntime() - 0.5) * 1.5, this.rngRuntime() * 2, (this.rngRuntime() - 0.5) * 1.5);
+          spawned.push(c);
+        }
+      }
+      if (spawned.length === 0) {
+        this.emit({ type: "full" });
+        return false;
+      }
+    } else {
+      const typeIndex = mode === "normal" ? this.pickDropType() : modeDef.baseTypeIndex;
+      if (typeIndex < 0 || this.freeSlots[typeIndex].length === 0) {
+        this.emit({ type: "full" });
+        return false;
+      }
+      const jitter = mode === "normal" ? (this.rngRuntime() * 2 - 1) * TABLE.SPAWN_DRIFT : 0;
+      const value = mode === "normal" ? undefined : modeDef.value;
+      const coin = this.spawnCoin(
+        typeIndex,
+        ax + jitter,
+        TABLE.CHUTE_Y,
+        TABLE.CHUTE_Z,
+        this.rngRuntime() * Math.PI * 2,
+        "player",
+        0,
+        -1.0,
+        0,
+        mode,
+        value,
+      );
+      if (!coin) {
+        this.emit({ type: "full" });
+        return false;
+      }
+      coin.body.angularVelocity.set((this.rngRuntime() - 0.5) * 1.5, this.rngRuntime() * 2, (this.rngRuntime() - 0.5) * 1.5);
+      spawned.push(coin);
     }
-    coin.body.angularVelocity.set((this.rngRuntime() - 0.5) * 1.5, this.rngRuntime() * 2, (this.rngRuntime() - 0.5) * 1.5);
+
+    const n = spawned.length;
     this.dropCooldown = TABLE.DROP_INTERVAL;
-    this.save.coins -= 1;
-    this.save.totalDrops += 1;
-    this.drops += 1;
-    this.lastCoin = coin;
-    this.lastDropInfo = { x: coin.body.position.x, type: COIN_TYPES[typeIndex].id, z: coin.body.position.z, y: coin.body.position.y };
+    this.save.coins -= modeDef.cost;
+    this.save.totalDrops += n;
+    this.drops += n;
+    this.modeDrops[mode] += 1;
+    if (modeDef.cooldown > 0) this.modeCooldowns[mode] = modeDef.cooldown;
+    const last = spawned[spawned.length - 1];
+    this.lastCoin = last;
+    this.lastDropInfo = {
+      x: last.body.position.x,
+      type: COIN_TYPES[last.typeIndex].id,
+      z: last.body.position.z,
+      y: last.body.position.y,
+      mode,
+    };
     this.dirtySave = true;
-    this.audio.drop();
+    if (mode === "heavy") this.audio.heavyDrop();
+    else if (mode === "mega") this.audio.megaDrop();
+    else if (mode === "spread") this.audio.spreadDrop();
+    else this.audio.drop();
     return true;
+  }
+
+  /** Select the special coin mode used by the next drop (1-4 on the keyboard). */
+  setCoinMode(mode: CoinMode): CoinMode {
+    if (mode !== "normal" && mode !== "heavy" && mode !== "spread" && mode !== "mega") return this.coinMode;
+    this.coinMode = mode;
+    this.audio.ui();
+    this.emit({ type: "coinMode", mode });
+    return this.coinMode;
+  }
+
+  /**
+   * 轉轉幸運輪: spin the Lucky Wheel and apply the outcome.
+   * `forced` is used by tests / `?lucky=` QA override; normal play rolls the weighted wheel.
+   */
+  triggerLuckySpin(source: "capsule" | "gate" | "manual" = "manual", forced?: LuckyOutcome | null): LuckyOutcome | null {
+    if (!this.running) return null;
+    const outcome = forced ?? this.luckyOverride ?? spinLuckyWheel(this.rngRuntime());
+    const def = luckyOutcomeById(outcome);
+    this.lastLucky = outcome;
+    this.save.luckySpins += 1;
+    this.dirtySave = true;
+    let detail = def.detail;
+    let coins = 0;
+    let score = 0;
+    switch (outcome) {
+      case "bullion":
+        this.spawnBullion();
+        break;
+      case "rain": {
+        const n = this.spawnLuckyRain();
+        detail = `${n} 個免費金幣由天而降！`;
+        break;
+      }
+      case "superPush":
+        this.superPushLeft = SUPER_PUSH.DURATION;
+        this.emit({ type: "superPush", seconds: SUPER_PUSH.DURATION });
+        break;
+      case "fever50": {
+        if (this.fever.active) {
+          // Never extend a running Fever (keeps the 9s timer deterministic) — pay a bonus instead.
+          score = LUCKY.FEVER_ACTIVE_SCORE;
+          coins = LUCKY.FEVER_ACTIVE_COINS;
+          this.addScore(score);
+          this.save.coins += coins;
+          detail = `Fever 進行中：加碼 +${score} 分 +${coins} 金幣！`;
+        } else {
+          const step = addFeverMeter(this.fever, LUCKY.FEVER_METER);
+          this.fever = step.state;
+          if (step.started) this.startFever();
+          else detail = `Fever 能量 +${LUCKY.FEVER_METER}%！`;
+        }
+        break;
+      }
+    }
+    this.flash = Math.max(this.flash, 0.5);
+    this.trauma = Math.max(this.trauma, 0.25);
+    this.audio.luckySpin();
+    const s = this.project(0, 1.7, 0.1);
+    this.emit({ type: "luckySpin", outcome, source, sx: s.sx, sy: s.sy });
+    this.emit({ type: "luckyAward", outcome, detail, coins, score });
+    return outcome;
+  }
+
+  private spawnLuckyRain(): number {
+    let n = 0;
+    for (let i = 0; i < LUCKY.RAIN_COUNT; i += 1) {
+      const typeIndex = this.pickDropType();
+      if (typeIndex < 0) break;
+      const x = (this.rngRuntime() * 2 - 1) * 2.6;
+      const z = 0.35 + this.rngRuntime() * 0.85;
+      const c = this.spawnCoin(
+        typeIndex,
+        x,
+        2.75 + this.rngRuntime() * 0.4,
+        z,
+        this.rngRuntime() * Math.PI * 2,
+        "bonus",
+        (this.rngRuntime() - 0.5) * 0.5,
+        -2.4,
+        0,
+      );
+      if (c) {
+        n += 1;
+        c.body.angularVelocity.set((this.rngRuntime() - 0.5) * 2, this.rngRuntime() * 2, (this.rngRuntime() - 0.5) * 2);
+      }
+    }
+    return n;
   }
 
   setAim(x: number) {
@@ -808,6 +1200,22 @@ export class CoinPusherEngine {
     this.save.muted = muted;
     this.dirtySave = false;
     writeSave(this.save);
+    // reset v2.0.0 runtime state too
+    this.cascade = createCascadeState();
+    this.mission = createMissionState(0, 0);
+    this.coinMode = "normal";
+    this.modeCooldowns = createModeCooldowns();
+    this.modeDrops = createModeDrops();
+    this.lastLucky = null;
+    this.bullionWon = 0;
+    this.superPushLeft = 0;
+    this.megaImpacts = 0;
+    this.jackpotCooldown = 0;
+    this.capsuleRestock = 0;
+    this.lastWin = null;
+    while (this.capsules.length > 0) this.deactivateCapsule(this.capsules[this.capsules.length - 1], this.capsules.length - 1);
+    while (this.bullions.length > 0) this.deactivateBullion(this.bullions[this.bullions.length - 1], this.bullions.length - 1);
+    this.spawnCapsule(-2.3, 1.85);
   }
 
   /* ================================================================ */
@@ -830,6 +1238,7 @@ export class CoinPusherEngine {
     if (!feverNow) {
       const step = addFeverMeter(this.fever, r.meterGain);
       this.fever = step.state;
+      this.recordMission({ kind: "slotHit" });
       if (step.started) this.startFever();
     }
   }
@@ -844,6 +1253,7 @@ export class CoinPusherEngine {
     this.trauma = Math.max(this.trauma, 0.4);
     this.audio.feverStart();
     this.emit({ type: "feverStart" });
+    this.recordMission({ kind: "feverStart" });
   }
 
   private onFeverEnd() {
@@ -857,20 +1267,37 @@ export class CoinPusherEngine {
     // gentle tip over the front edge so the payout reads as a real tumble
     const b = coin.body;
     b.applyImpulse(new CANNON.Vec3(0, -0.2 * b.mass, 0.55 * b.mass), new CANNON.Vec3(0, 0.02, 0.12));
-    const value = COIN_TYPES[coin.typeIndex].value;
+    const value = coin.value;
     const feverNow = this.fever.active;
-    const gained = coinScore(value, feverNow);
+    const base = coinScore(value, feverNow);
+    // Cascade 連擊: consecutive tray drops inside the 2.2s window escalate ×2..×5.
+    const casc = registerCascadeWin(this.cascade);
+    this.cascade = casc.state;
+    if (casc.state.best > this.save.bestCascade) {
+      this.save.bestCascade = casc.state.best;
+      this.dirtySave = true;
+    }
+    const gained = cascadeScore(base, casc.mult);
     this.addScore(gained);
     this.save.coins += value;
     this.save.totalWon += 1;
     this.won += 1;
     this.dirtySave = true;
+    this.lastWin = { value, score: gained, mult: casc.mult, cascade: casc.count };
     this.audio.coinWin(value);
     this.trauma = Math.max(this.trauma, 0.07 + value * 0.012);
     this.flash = Math.max(this.flash, 0.1);
     const p = coin.body.position;
     const s = this.project(p.x, p.y + 0.1, p.z);
-    this.emit({ type: "coinWon", value, score: gained, sx: s.sx, sy: s.sy, fever: feverNow });
+    this.emit({ type: "coinWon", value, score: gained, sx: s.sx, sy: s.sy, fever: feverNow, mult: casc.mult, cascade: casc.count });
+    if (casc.count >= 2) {
+      this.audio.cascade(casc.count);
+      this.trauma = Math.max(this.trauma, 0.16);
+      this.flash = Math.max(this.flash, 0.18);
+      this.emit({ type: "cascade", count: casc.count, mult: casc.mult, sx: s.sx, sy: s.sy });
+      this.recordMission({ kind: "cascade", count: casc.count });
+    }
+    this.updateRank();
   }
 
   private onCoinLost(coin: CoinEntity) {
@@ -902,6 +1329,7 @@ export class CoinPusherEngine {
     const pos = p.body.position;
     const s = this.project(pos.x, pos.y + 0.25, pos.z);
     this.emit({ type: "prizeWon", prize: def.id, name: def.name, emoji: def.emoji, score: gained, coins: def.bonusCoins, sx: s.sx, sy: s.sy });
+    this.recordMission({ kind: "prizeWon" });
     if (this.countFieldPrizes() < TABLE.FIELD_PRIZES && this.restockTimer <= 0) this.restockTimer = SCORE.RESPAWN_DELAY;
   }
 
@@ -919,6 +1347,144 @@ export class CoinPusherEngine {
     let n = 0;
     for (const p of this.activePrizes) if (p.state === "live") n += 1;
     return n;
+  }
+
+  /* ---------------- v2.0.0 triggers ---------------- */
+
+  private recordMission(evt: MissionEvent) {
+    const step = recordMissionEvent(this.mission, evt);
+    if (!step.completed) {
+      if (step.changed) {
+        this.mission = step.state;
+        const def = currentMission(this.mission);
+        this.emit({ type: "missionProgress", id: def.id, name: def.name, progress: this.mission.progress, target: def.target });
+      }
+      return;
+    }
+    const done = step.completedDef!;
+    this.mission = step.state;
+    this.save.missionIndex = step.state.index;
+    this.save.missionsDone = step.state.done;
+    this.save.coins += step.reward;
+    this.dirtySave = true;
+    this.flash = Math.max(this.flash, 0.25);
+    this.audio.missionComplete();
+    this.emit({
+      type: "missionComplete",
+      id: done.id,
+      name: done.name,
+      reward: step.reward,
+      nextName: step.next.name,
+      nextEmoji: step.next.emoji,
+      nextTarget: step.next.target,
+    });
+  }
+
+  private updateRank() {
+    const idx = rankIndexFor(this.save.totalWon);
+    if (idx > this.save.rankIndex) {
+      this.save.rankIndex = Math.min(ARCADE_RANKS.length - 1, idx);
+      const r = ARCADE_RANKS[this.save.rankIndex];
+      this.dirtySave = true;
+      this.flash = Math.max(this.flash, 0.4);
+      this.audio.rankUp();
+      this.emit({ type: "rankUp", index: this.save.rankIndex, name: r.name, emoji: r.emoji });
+    }
+  }
+
+  private onCapsuleWon(c: CapsuleEntity) {
+    c.state = "scored";
+    c.stateAt = this.simTime;
+    const b = c.body;
+    b.applyImpulse(new CANNON.Vec3(0, -0.15 * b.mass, 0.6 * b.mass), new CANNON.Vec3(0, 0.03, 0.1));
+    this.triggerLuckySpin("capsule");
+    if (this.countLiveCapsules() < JACKPOT.MAX_CAPSULES && this.capsuleRestock <= 0) this.capsuleRestock = JACKPOT.CAPSULE_RESTOCK;
+  }
+
+  private onCapsuleLost(c: CapsuleEntity) {
+    c.state = "lost";
+    c.stateAt = this.simTime;
+    this.audio.gutter();
+    this.emit({ type: "notice", text: "🎰 扭蛋跌落坑…好快會再補一個" });
+    if (this.countLiveCapsules() < JACKPOT.MAX_CAPSULES && this.capsuleRestock <= 0) this.capsuleRestock = JACKPOT.CAPSULE_RESTOCK;
+  }
+
+  private restockCapsule() {
+    // Drop it further back from the front edge so a fresh capsule cannot slide off by itself.
+    const x = (this.rngRuntime() * 2 - 1) * 1.7;
+    const spawned = this.spawnCapsule(x, 1.12, 1.45, -1.2);
+    if (spawned) {
+      this.audio.restock();
+      this.emit({ type: "notice", text: "🎰 新扭蛋上架！推佢落「獎品出口」轉幸運輪" });
+    } else {
+      this.capsuleRestock = 0.8;
+    }
+  }
+
+  private onBullionWon(b: BullionEntity) {
+    b.state = "scored";
+    b.stateAt = this.simTime;
+    const body = b.body;
+    body.applyImpulse(new CANNON.Vec3(0, -0.15 * body.mass, 0.6 * body.mass), new CANNON.Vec3(0, 0.04, 0.1));
+    const value = LUCKY.BULLION_VALUE;
+    const feverNow = this.fever.active;
+    const gained = coinScore(value, feverNow);
+    this.addScore(gained);
+    this.save.coins += value;
+    this.save.totalWon += LUCKY.BULLION_RANK_COINS;
+    this.save.bullionWon += 1;
+    this.bullionWon += 1;
+    this.won += 1;
+    this.dirtySave = true;
+    this.audio.bullion();
+    this.flash = Math.max(this.flash, 0.7);
+    this.trauma = Math.max(this.trauma, 0.45);
+    const p = body.position;
+    const s = this.project(p.x, p.y + 0.2, p.z);
+    this.emit({ type: "bullionWon", value, score: gained, sx: s.sx, sy: s.sy });
+    this.updateRank();
+  }
+
+  private onBullionLost(b: BullionEntity) {
+    b.state = "lost";
+    b.stateAt = this.simTime;
+    this.audio.gutter();
+    this.emit({ type: "bullionLost" });
+  }
+
+  private onMegaImpact(coin: CoinEntity) {
+    this.megaImpacts += 1;
+    const px = coin.body.position.x;
+    const pz = coin.body.position.z;
+    const r2 = MEGA_IMPACT_RADIUS * MEGA_IMPACT_RADIUS;
+    for (const c of this.activeCoins) {
+      if (c === coin || c.state !== "live") continue;
+      const dx = c.body.position.x - px;
+      const dz = c.body.position.z - pz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > r2) continue;
+      const d = Math.sqrt(d2);
+      const k = 1 - d / MEGA_IMPACT_RADIUS;
+      const inv = d > 1e-3 ? 1 / d : 0;
+      const m = c.body.mass;
+      c.body.applyImpulse(new CANNON.Vec3(dx * inv * 2.4 * k * m, 0.55 * k * m, dz * inv * 2.4 * k * m + 0.7 * k * m), new CANNON.Vec3(0, 0.04, 0));
+    }
+    for (const p of this.activePrizes) {
+      if (p.state !== "live") continue;
+      const dx = p.body.position.x - px;
+      const dz = p.body.position.z - pz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > r2) continue;
+      const d = Math.sqrt(d2);
+      const k = 1 - d / MEGA_IMPACT_RADIUS;
+      const inv = d > 1e-3 ? 1 / d : 0;
+      const m = p.body.mass;
+      p.body.applyImpulse(new CANNON.Vec3(dx * inv * 1.4 * k * m, 0.3 * k * m, dz * inv * 1.4 * k * m + 0.4 * k * m), new CANNON.Vec3(0, 0.04, 0));
+    }
+    this.trauma = Math.max(this.trauma, 0.6);
+    this.flash = Math.max(this.flash, 0.35);
+    this.audio.megaImpact();
+    this.emit({ type: "megaImpact" });
   }
 
   private restockPrize() {
@@ -968,6 +1534,10 @@ export class CoinPusherEngine {
   private update(dt: number) {
     this.time += dt;
     this.dropCooldown = Math.max(0, this.dropCooldown - dt);
+    this.modeCooldowns = tickModeCooldowns(this.modeCooldowns, dt);
+    this.superPushLeft = Math.max(0, this.superPushLeft - dt);
+    this.jackpotCooldown = Math.max(0, this.jackpotCooldown - dt);
+    if (this.cascade.timer > 0 || this.cascade.count > 0) this.cascade = tickCascade(this.cascade, dt);
 
     // fever timer
     if (this.fever.active) {
@@ -1008,6 +1578,15 @@ export class CoinPusherEngine {
       }
     }
 
+    // capsule restock (推落扭蛋轉幸運輪)
+    if (this.capsuleRestock > 0) {
+      this.capsuleRestock -= dt;
+      if (this.capsuleRestock <= 0) {
+        this.capsuleRestock = 0;
+        if (this.countLiveCapsules() < JACKPOT.MAX_CAPSULES) this.restockCapsule();
+      }
+    }
+
     // physics
     const world = this.world;
     if (world) {
@@ -1033,7 +1612,30 @@ export class CoinPusherEngine {
       if (e.state === "live") {
         if (!e.slotChecked && e.bornY > TABLE.SLOT_Y && y < TABLE.SLOT_Y) {
           e.slotChecked = true;
-          if (isSlotHit(x, z, slotX(this.simTime))) this.onSlotHit(e);
+          if (isSlotHit(x, z, slotX(this.simTime))) {
+            e.slotHitFlag = true;
+            this.onSlotHit(e);
+          }
+        }
+        // JACKPOT 感應閘: a player coin that missed the FEVER ring drops through the
+        // golden gate and spins the Lucky Wheel (never during Fever, brief cooldown).
+        if (!e.gateChecked && e.bornY > JACKPOT.Y && y < JACKPOT.Y) {
+          e.gateChecked = true;
+          if (
+            e.source === "player" &&
+            !e.slotHitFlag &&
+            !this.fever.active &&
+            this.jackpotCooldown <= 0 &&
+            isJackpotGateHit(x, z, jackpotGateX(this.simTime))
+          ) {
+            this.jackpotCooldown = JACKPOT.COOLDOWN;
+            this.triggerLuckySpin("gate");
+          }
+        }
+        // 超級巨幣 shockwave when it reaches the coin bed
+        if (e.special === "mega" && !e.impacted && y < MEGA_IMPACT_Y) {
+          e.impacted = true;
+          this.onMegaImpact(e);
         }
         if (z > COIN_DROP_Z && y < 0.6) {
           this.onCoinWon(e);
@@ -1062,6 +1664,34 @@ export class CoinPusherEngine {
         this.deactivatePrize(p, i);
       }
     }
+    // gachapon capsules (v2.0.0)
+    for (let i = this.capsules.length - 1; i >= 0; i -= 1) {
+      const c = this.capsules[i];
+      const b = c.body;
+      const x = b.position.x;
+      const y = b.position.y;
+      const z = b.position.z;
+      if (c.state === "live") {
+        if (z > CAPSULE_DROP_Z && y < 0.9) this.onCapsuleWon(c);
+        else if (y < -0.45 || Math.abs(x) > 4.5 || z > 6) this.onCapsuleLost(c);
+      } else if (this.simTime - c.stateAt > 1.0 || y < -1.8) {
+        this.deactivateCapsule(c, i);
+      }
+    }
+    // giant gold bullion bricks (v2.0.0)
+    for (let i = this.bullions.length - 1; i >= 0; i -= 1) {
+      const b = this.bullions[i];
+      const body = b.body;
+      const x = body.position.x;
+      const y = body.position.y;
+      const z = body.position.z;
+      if (b.state === "live") {
+        if (z > BULLION_DROP_Z && y < 0.9) this.onBullionWon(b);
+        else if (y < -0.45 || Math.abs(x) > 4.5 || z > 6) this.onBullionLost(b);
+      } else if (this.simTime - b.stateAt > 1.15 || y < -1.8) {
+        this.deactivateBullion(b, i);
+      }
+    }
   }
 
   private updateVisuals(dt: number) {
@@ -1087,6 +1717,20 @@ export class CoinPusherEngine {
     cab.slotRing.rotation.y = this.time * 0.9;
     cab.slotDiscMat.opacity = 0.24 + 0.12 * (0.5 + 0.5 * Math.sin(this.time * 4.2)) + this.feverVisual * 0.12;
 
+    // JACKPOT gate (v2.0.0): golden ring that spins the Lucky Wheel
+    const bonus = this.bonusKit;
+    if (bonus) {
+      const gx = jackpotGateX(this.simTime);
+      bonus.gate.position.x = gx;
+      const gp = 1 + 0.06 * Math.sin(this.time * 6.4);
+      bonus.gate.scale.setScalar(gp);
+      bonus.gate.rotation.y = this.time * 1.15;
+      const gateLive = this.jackpotCooldown <= 0 && !this.fever.active ? 1 : 0.35;
+      const glowPulse = 0.75 + 0.25 * Math.sin(this.time * 7.5);
+      bonus.gateRingMat.color.setRGB(2.9 * gateLive * glowPulse, 2.1 * gateLive * glowPulse, 0.35 * gateLive * glowPulse);
+      bonus.gateDiscMat.opacity = (0.16 + 0.1 * (0.5 + 0.5 * Math.sin(this.time * 5.3))) * gateLive;
+    }
+
     // aim marker
     const m = cab.aimMarker;
     m.position.x += (this.aimX - m.position.x) * Math.min(1, dt * 18);
@@ -1096,6 +1740,9 @@ export class CoinPusherEngine {
     for (const c of this.activeCoins) this.writeCoinMatrix(c);
     // prizes
     for (const p of this.activePrizes) this.syncPrizeMesh(p);
+    // bonus entities (capsules + bullion)
+    for (const c of this.capsules) this.syncBonusMesh(c);
+    for (const b of this.bullions) this.syncBonusMesh(b);
 
     // fever visual easing
     const target = this.fever.active ? 1 : 0;
@@ -1124,16 +1771,22 @@ export class CoinPusherEngine {
       );
     }
     const [pinkLight, cyanLight, backLight] = cab.discoLights;
-    pinkLight.intensity = 10 * (1 + fv * 0.7 * bez);
-    cyanLight.intensity = 10 * (1 + fv * 0.7 * (1 - bez));
-    backLight.intensity = 16 * (1 + fv * 0.5);
+    // Portrait phones pull the camera much further back, so the fever point lights
+    // smear a big specular hotspot across the metallic bed — tame them there.
+    const portrait = this.cssW / Math.max(1, this.cssH) < 0.6;
+    const disco = portrait ? 0.42 : 1;
+    pinkLight.intensity = 10 * disco * (1 + fv * 0.7 * bez);
+    cyanLight.intensity = 10 * disco * (1 + fv * 0.7 * (1 - bez));
+    backLight.intensity = 16 * (1 + fv * 0.5) * (portrait ? 0.6 : 1);
     cab.bokeh.position.y = Math.sin(this.time * 0.35) * 0.16;
     cab.bokeh.rotation.y = this.time * 0.008;
 
     // post
     if (this.post) {
       this.post.setGrade(fv, this.flash, this.time * 1000);
-      this.post.setBloom((0.12 + fv * 0.06 + this.flash * 0.12) * this.dbgBloom, 1.05 - fv * 0.07);
+      // Fever bloom is softened slightly on portrait so highlights stay crisp.
+      const bloomScale = portrait ? 0.72 : 1;
+      this.post.setBloom((0.12 + fv * 0.06 * bloomScale + this.flash * 0.12) * this.dbgBloom, 1.05 - fv * 0.07);
     }
 
     // camera shake / fever fov
@@ -1160,7 +1813,7 @@ export class CoinPusherEngine {
 
     if (this.lastCoin) {
       const p = this.lastCoin.body.position;
-      this.lastDropInfo = { x: p.x, type: COIN_TYPES[this.lastCoin.typeIndex].id, z: p.z, y: p.y };
+      this.lastDropInfo = { x: p.x, type: COIN_TYPES[this.lastCoin.typeIndex].id, z: p.z, y: p.y, mode: this.lastCoin.special };
     }
   }
 
@@ -1235,9 +1888,13 @@ export class CoinPusherEngine {
       this.world.removeEventListener("preStep", this.onPreStep);
       for (const c of this.activeCoins) this.world.removeBody(c.body);
       for (const p of this.activePrizes) this.world.removeBody(p.body);
+      for (const c of this.capsules) this.world.removeBody(c.body);
+      for (const b of this.bullions) this.world.removeBody(b.body);
     }
     this.activeCoins = [];
     this.activePrizes = [];
+    this.capsules = [];
+    this.bullions = [];
     if (this.dirtySave) this.flushSave();
     this.teardownGL();
     this.audio.dispose();
@@ -1248,12 +1905,24 @@ export class CoinPusherEngine {
   /* Snapshot                                                          */
   /* ================================================================ */
 
+  /** Test/QA helper: place a gachapon capsule (replaces any live capsule). */
+  debugSpawnCapsule(x: number, z: number, y = 0.5): boolean {
+    while (this.capsules.length > 0) this.deactivateCapsule(this.capsules[this.capsules.length - 1], this.capsules.length - 1);
+    return Boolean(this.spawnCapsule(x, z, y, 0));
+  }
+
   getSnapshot(): EngineSnapshot {
     const f = this.fever;
     const s = this.shake;
     let prizesWon = 0;
     for (const k of Object.values(this.save.collected)) prizesWon += k;
     const field = this.activePrizes.filter((p) => p.state === "live").map((p) => p.kind);
+    const md = currentMission(this.mission);
+    const rp = rankProgress(this.save.totalWon);
+    let liveCapsules = 0;
+    for (const c of this.capsules) if (c.state === "live") liveCapsules += 1;
+    let liveBullions = 0;
+    for (const b of this.bullions) if (b.state === "live") liveBullions += 1;
     return {
       ready: Boolean(this.renderer) && !this.disposed,
       coins: this.save.coins,
@@ -1270,7 +1939,7 @@ export class CoinPusherEngine {
       activeCoins: this.activeCoins.length,
       activePrizes: this.activePrizes.length,
       prizeField: field,
-      shelfZ: this.shelfBody ? pusherFrontZ(this.simTime) : 0,
+      shelfZ: this.shelfBody ? pusherFrontZ(this.pusherTime) : 0,
       slotX: slotX(this.simTime),
       slotVx: slotVx(this.simTime),
       time: this.simTime,
@@ -1288,7 +1957,49 @@ export class CoinPusherEngine {
       slotHits: this.slotHits,
       feverShower: this.feverShowerSpawned,
       lastDrop: this.lastDropInfo,
+      lastWin: this.lastWin,
       bend: fvSafe(this.feverVisual),
+      coinMode: this.coinMode,
+      modeCooldowns: { ...this.modeCooldowns },
+      modeDrops: { ...this.modeDrops },
+      cascade: {
+        count: this.cascade.count,
+        mult: cascadeMultiplier(this.cascade.count),
+        timer: Math.round(this.cascade.timer * 1000) / 1000,
+        best: Math.max(this.cascade.best, this.save.bestCascade),
+      },
+      mission: {
+        index: this.mission.index,
+        id: md.id,
+        name: md.name,
+        emoji: md.emoji,
+        target: md.target,
+        progress: this.mission.progress,
+        reward: md.reward,
+        done: this.save.missionsDone,
+      },
+      lucky: {
+        spins: this.save.luckySpins,
+        lastOutcome: this.lastLucky,
+        gateX: jackpotGateX(this.simTime),
+        gateVx: jackpotGateVx(this.simTime),
+        gateReady: this.jackpotCooldown <= 0 && !this.fever.active,
+        capsules: liveCapsules,
+        bullions: liveBullions,
+      },
+      superPushLeft: Math.round(this.superPushLeft * 1000) / 1000,
+      megaImpacts: this.megaImpacts,
+      bullionWon: this.bullionWon,
+      missionsDone: this.save.missionsDone,
+      rank: {
+        index: rp.index,
+        name: rp.rank.name,
+        nameEn: rp.rank.nameEn,
+        emoji: rp.rank.emoji,
+        next: rp.next ? rp.next.name : null,
+        toNext: rp.toNext,
+        pct: Math.round(rp.pct * 1000) / 1000,
+      },
       diagnostics: {
         calls: this.lastStats.calls,
         triangles: this.lastStats.triangles,
@@ -1305,12 +2016,16 @@ export class CoinPusherEngine {
         bloom: this.post ? this.post.bloom.strength : 0,
         stepMs: Math.round(this.stepMs * 100) / 100,
         bodies: this.world ? this.world.bodies.length : 0,
+        flash: Math.round(this.flash * 1000) / 1000,
+        exposure: this.renderer ? Math.round(this.renderer.toneMappingExposure * 1000) / 1000 : 1,
       },
       pools: {
         coinsActive: this.activeCoins.length,
         coinsCap: TABLE.MAX_COINS,
         prizesActive: this.activePrizes.length,
         prizesCap: TABLE.MAX_PRIZES,
+        capsulesActive: liveCapsules,
+        bullionsActive: liveBullions,
         sceneChildren: this.scene ? this.scene.children.length : 0,
         neonStrips: this.cabinet ? this.cabinet.neonPinkMats.length + this.cabinet.neonCyanMats.length : 0,
         pegs: TABLE.PEGS.reduce((n, r) => n + r.xs.length, 0),

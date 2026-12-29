@@ -68,7 +68,7 @@ export function GalleryModal({ open, engineRef, onClose }: GalleryModalProps) {
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:grid-cols-4 sm:gap-3">
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:grid-cols-3 sm:gap-3">
           <div className="neon-chip px-3 py-2">
             <div className="text-[9px] font-bold tracking-[0.18em] text-cyan-200/70 sm:text-[10px]">最高分 BEST</div>
             <div className="font-num text-base font-bold text-white sm:text-xl">{(snap?.bestScore ?? 0).toLocaleString("en-US")}</div>
@@ -85,9 +85,21 @@ export function GalleryModal({ open, engineRef, onClose }: GalleryModalProps) {
             <div className="text-[9px] font-bold tracking-[0.18em] text-lime-200/70 sm:text-[10px]">推走金幣 WON</div>
             <div className="font-num text-base font-bold text-lime-200 sm:text-xl">{snap?.won ?? 0}</div>
           </div>
+          <div className="neon-chip px-3 py-2">
+            <div className="text-[9px] font-bold tracking-[0.18em] text-fuchsia-200/70 sm:text-[10px]">機舖稱號 RANK</div>
+            <div data-testid="gallery-rank" className="text-sm font-black text-fuchsia-100 sm:text-base">
+              {snap ? `${snap.rank.emoji} ${snap.rank.name}` : "🌱 旺角新手"}
+            </div>
+          </div>
+          <div className="neon-chip px-3 py-2">
+            <div className="text-[9px] font-bold tracking-[0.18em] text-cyan-200/70 sm:text-[10px]">任務 / 幸運輪</div>
+            <div className="font-num text-sm font-bold text-cyan-100 sm:text-base">
+              {snap?.missionsDone ?? 0} 個 · {snap?.lucky.spins ?? 0} 轉
+            </div>
+          </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:mt-4 sm:grid-cols-3 sm:gap-3">
+        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:mt-4 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
           {PRIZE_CATALOG.map((p) => {
             const count = collected?.[p.id] ?? 0;
             const locked = count === 0;
@@ -118,8 +130,9 @@ export function GalleryModal({ open, engineRef, onClose }: GalleryModalProps) {
 
         <div className="mt-4 flex flex-col items-stretch justify-between gap-2 border-t border-white/10 pt-3 sm:flex-row sm:items-center">
           <div className="text-[10px] leading-relaxed text-white/55 sm:text-[11px]">
-            玩法：撳畫面／拖動瞄準投幣 → 金幣跌落移動中嘅 <span className="text-fuchsia-300">FEVER 光圈</span> 就 +25% 能量 → 儲滿
-            100% 開 Fever：20 金幣雨、兩側擋牆升起、分數 ×2！「震機」可以把金幣推前，但連震會 TILT 鎖機 4 秒。
+            玩法：撳畫面／拖動瞄準投幣 → 金幣跌落移動中嘅 <span className="text-fuchsia-300">FEVER 光圈</span> 就 +25% 能量 → 儲滿 100% 開 Fever：20 金幣雨、兩側擋牆升起、分數 ×2！
+            推落 <span className="text-cyan-300">霓虹扭蛋</span> 或者穿過 <span className="text-amber-300">JACKPOT 感應閘</span> 就轉幸運輪（金磚 $50 / 金幣雨 +15 / 超級推力 8 秒 / Fever +50%）；
+            底部可切換 <span className="text-amber-200">重磅大金幣・三連發散射・超級巨幣</span>（有冷卻）；連續推落金幣會起 <span className="text-lime-300">Cascade ×2–×5</span>；左邊任務做完有金幣送！
           </div>
           <div className="flex shrink-0 items-center justify-end gap-2">
             {confirmReset ? (

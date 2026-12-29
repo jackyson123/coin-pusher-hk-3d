@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { COIN_TYPES, TABLE, coinColliderHalf } from "@/lib/game/constants";
+import { COIN_TYPES, JACKPOT, TABLE, coinColliderHalf } from "@/lib/game/constants";
 import {
   buildInitialCoins,
   clampAim,
+  isJackpotGateHit,
   isSlotHit,
+  jackpotGateVx,
+  jackpotGateX,
   pickCoinType,
   pusherFrontV,
   pusherFrontZ,
@@ -69,6 +72,32 @@ describe("moving fever slot", () => {
     expect(isSlotHit(1.2 + TABLE.SLOT_RADIUS - 0.01, TABLE.SLOT_Z, centre)).toBe(true);
     expect(isSlotHit(1.2 + TABLE.SLOT_RADIUS + 0.01, TABLE.SLOT_Z, centre)).toBe(false);
     expect(isSlotHit(1.2, TABLE.SLOT_Z + TABLE.SLOT_DEPTH + 0.05, centre)).toBe(false);
+  });
+});
+
+describe("JACKPOT gate (v2.0.0)", () => {
+  it("oscillates across the playfield within its amplitude and velocity matches the derivative", () => {
+    for (let t = 0; t < 20; t += 0.05) {
+      expect(Math.abs(jackpotGateX(t))).toBeLessThanOrEqual(JACKPOT.AMP + 1e-9);
+    }
+    const h = 1e-5;
+    for (const t of [0.3, 1.7, 4.2]) {
+      expect(jackpotGateVx(t)).toBeCloseTo((jackpotGateX(t + h) - jackpotGateX(t - h)) / (2 * h), 3);
+    }
+  });
+
+  it("detects coins passing inside the gate ring and rejects misses", () => {
+    const centre = -0.8;
+    expect(isJackpotGateHit(centre, JACKPOT.Z, centre)).toBe(true);
+    expect(isJackpotGateHit(centre + JACKPOT.RADIUS - 0.01, JACKPOT.Z, centre)).toBe(true);
+    expect(isJackpotGateHit(centre + JACKPOT.RADIUS + 0.01, JACKPOT.Z, centre)).toBe(false);
+    expect(isJackpotGateHit(centre, JACKPOT.Z + JACKPOT.DEPTH + 0.05, centre)).toBe(false);
+  });
+
+  it("sits below the FEVER ring plane so a coin can cross the slot first", () => {
+    expect(JACKPOT.Y).toBeLessThan(TABLE.SLOT_Y);
+    expect(JACKPOT.Y).toBeGreaterThan(0.5);
+    expect(JACKPOT.PHASE).toBeGreaterThan(0);
   });
 });
 

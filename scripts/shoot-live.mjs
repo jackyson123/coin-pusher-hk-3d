@@ -1,13 +1,15 @@
 /**
- * Live verification + delivery screenshots against the deployed site.
+ * Live verification + delivery screenshots for 旺角推銀機王 3D v2.0.0.
  *
  *   BASE=https://coin-pusher-hk-3d.vercel.app node scripts/shoot-live.mjs
  *
- * Verifies HTTP 200, the Chinese top-left brand, a live rendering canvas (draw calls /
- * triangles), zero console/page errors and real gameplay (coin drop -> payout -> fever)
- * on desktop 1440x900 and mobile 390x844, then saves:
- *   /workspace/downloads/coin-pusher-hk-3d-desktop.png
- *   /workspace/downloads/coin-pusher-hk-3d-mobile.png
+ * Verifies HTTP 200, the Chinese top-left brand, a live rendering canvas, zero console/page
+ * errors, the v2.0.0 features (special coins + mega impact, Lucky Wheel overlay, $50 bullion,
+ * Cascade combo, Arcade Mission, 10-item gallery + arcade rank) and real gameplay
+ * (drop -> payout -> fever) on desktop 1440x900 and mobile 390x844, then saves:
+ *   /workspace/downloads/coin-pusher-hk-3d-v2-desktop.png
+ *   /workspace/downloads/coin-pusher-hk-3d-v2-mobile.png
+ *   docs/screenshots/{desktop,mobile}-live-{action,lucky,fever,gallery}.png
  */
 import { chromium } from "@playwright/test";
 import { mkdirSync } from "node:fs";
@@ -52,32 +54,90 @@ for (const v of VIEWS) {
   const status = res ? res.status() : 0;
   await page.waitForFunction(() => Boolean(window.__coinPusher?.ready), null, { timeout: 120_000 });
   await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(() => window.__coinPusher.advance(1.2));
-  await page.waitForTimeout(1600);
+  await page.evaluate(() => window.__coinPusher.advance(1.0));
+  await page.waitForTimeout(1500);
 
   const brand = (await page.getByTestId("brand-cn").textContent()) ?? "";
   const initial = await page.evaluate(() => window.__coinPusher.snapshot());
   const overflow = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
 
-  // real gameplay: spread drops -> payout
+  // 1) gameplay: spread drops -> payout, then special coins (heavy / spread / mega)
   const play = await page.evaluate(() => {
     const api = window.__coinPusher;
+    const before = api.snapshot();
+    const dropAway = (x) => {
+      const s = api.snapshot();
+      let ax = x;
+      const slotAhead = s.slotX + s.slotVx * 0.17;
+      if (Math.abs(ax - slotAhead) < 1.05) ax = ax >= 0 ? ax - 1.9 : ax + 1.9;
+      const gateAhead = s.lucky.gateX + s.lucky.gateVx * 0.17;
+      if (Math.abs(ax - gateAhead) < 0.75) ax = ax >= 0 ? ax - 1.4 : ax + 1.4;
+      return api.dropAt(Math.max(-2.9, Math.min(2.9, ax)));
+    };
     const xs = [-2.2, 2.2, -1.3, 1.3, -0.4, 0.4, 0, -2.6, 2.6, -1.8, 1.8, -0.9, 0.9];
+    let dropped = 0;
     for (const x of xs) {
-      api.dropAt(x);
+      if (dropAway(x)) dropped += 1;
       api.advance(0.24);
     }
-    api.advance(2.0);
+    const afterNormal = api.snapshot();
+    api.setCoinMode("heavy");
+    dropAway(1.2);
+    api.advance(0.3);
+    api.setCoinMode("spread");
+    dropAway(-1.1);
+    api.advance(0.35);
+    api.setCoinMode("mega");
+    dropAway(0.1);
+    api.advance(1.1);
+    api.setCoinMode("normal");
+    api.advance(1.5);
     const s = api.snapshot();
-    return { drops: s.drops, won: s.won, score: s.score, coins: s.coins, activeCoins: s.activeCoins, fever: s.feverMeter };
+    return {
+      dropped,
+      dropsGained: s.drops - before.drops,
+      won: s.won,
+      score: s.score,
+      coins: s.coins,
+      modeDrops: s.modeDrops,
+      megaImpacts: s.megaImpacts,
+      cooldowns: s.modeCooldowns,
+      cascadeBest: s.cascade.best,
+      normalDrops: afterNormal.drops - before.drops,
+    };
   });
-  await page.waitForTimeout(1200);
-  await page.screenshot({ path: `${OUT}/coin-pusher-hk-3d-${v.name}.png`, timeout: 60_000, animations: "disabled" });
+  await page.waitForTimeout(1300);
+  // the live v2 delivery screenshot (action frame: special coins + HUD v2)
+  await page.screenshot({ path: `${OUT}/coin-pusher-hk-3d-v2-${v.name}.png`, timeout: 60_000, animations: "disabled" });
+  await page.screenshot({ path: `docs/screenshots/${v.name}-live-action.png`, timeout: 60_000, animations: "disabled" });
 
-  // fever mode on the live build
+  // 2) Lucky Wheel overlay: force the $50 gold bullion for a photogenic frame, wait for the result
+  const lucky = await page.evaluate(() => {
+    const api = window.__coinPusher;
+    const before = api.snapshot();
+    api.triggerLucky("bullion");
+    api.advance(0.7);
+    const s = api.snapshot();
+    return { spinsGained: s.lucky.spins - before.lucky.spins, last: s.lucky.lastOutcome, bullions: s.lucky.bullions, bullionWon: s.bullionWon };
+  });
+  const overlayOutcome = await page
+    .getByTestId("lucky-overlay")
+    .getAttribute("data-outcome", { timeout: 15_000 })
+    .catch(() => null);
+  const luckyResultText = await page
+    .waitForSelector('[data-testid="lucky-result"]', { timeout: 20_000 })
+    .then((el) => el.textContent())
+    .catch(() => null);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `docs/screenshots/${v.name}-live-lucky.png`, timeout: 60_000, animations: "disabled" });
+  lucky.overlayOutcome = overlayOutcome;
+  lucky.resultText = luckyResultText;
+  await page.waitForTimeout(2500);
+
+  // 3) Fever mode: thread the moving ring until it fills
   const fever = await page.evaluate(() => {
     const api = window.__coinPusher;
-    for (let i = 0; i < 14; i += 1) {
+    for (let i = 0; i < 16; i += 1) {
       const s = api.snapshot();
       if (s.feverActive) break;
       api.dropAt(Math.max(-3, Math.min(3, s.slotX + s.slotVx * 0.115)));
@@ -85,11 +145,46 @@ for (const v of VIEWS) {
     }
     api.advance(1.3);
     const s = api.snapshot();
-    return { feverActive: s.feverActive, feverCount: s.feverCount, shower: s.feverShower, bumpersUp: s.pools.bumpersUp };
+    return {
+      feverActive: s.feverActive,
+      feverCount: s.feverCount,
+      shower: s.feverShower,
+      bumpersUp: s.pools.bumpersUp,
+      cascadeBest: s.cascade.best,
+      missionsDone: s.missionsDone,
+      rank: s.rank.name,
+    };
   });
   await page.waitForTimeout(1500);
   fever.banner = await page.evaluate(() => document.querySelector('[data-testid="fever-banner"]')?.classList.contains("show") ?? false);
   await page.screenshot({ path: `docs/screenshots/${v.name}-live-fever.png`, timeout: 60_000, animations: "disabled" });
+
+  // 4) 10-item Prize Gallery + arcade rank
+  await page.evaluate(() => window.__coinPusher.advance(10));
+  await page.waitForTimeout(400);
+  await page.getByTestId("gallery-button").click();
+  await page.waitForTimeout(600);
+  const gallery = await page.evaluate(() => {
+    const ids = ["bun", "fishball", "bag", "milktea", "cat", "sign", "tart", "rice", "light", "tram"];
+    return {
+      cards: ids.filter((id) => document.querySelector(`[data-testid="prize-card-${id}"]`)).length,
+      text: document.querySelector('[data-testid="gallery-modal"]')?.textContent?.includes("10 款") ?? false,
+      rank: document.querySelector('[data-testid="gallery-rank"]')?.textContent ?? "",
+    };
+  });
+  await page.screenshot({ path: `docs/screenshots/${v.name}-live-gallery.png`, timeout: 60_000, animations: "disabled" });
+  await page.getByTestId("gallery-close").click();
+
+  const finalSnap = await page.evaluate(() => window.__coinPusher.snapshot());
+
+  // persisted v2 save fields
+  const stored = await page.evaluate(() => {
+    try {
+      return Object.keys(JSON.parse(window.localStorage.getItem("coin-pusher-hk-3d:v1") ?? "{}")).length;
+    } catch {
+      return 0;
+    }
+  });
 
   const ok =
     status === 200 &&
@@ -97,21 +192,39 @@ for (const v of VIEWS) {
     initial.ready &&
     initial.activeCoins >= 55 &&
     initial.activePrizes >= 2 &&
+    initial.prizeKinds === 10 &&
+    initial.lucky.capsules === 1 &&
+    initial.mission.id === "slot2" &&
+    initial.rank.name === "旺角新手" &&
+    initial.coinMode === "normal" &&
     initial.diagnostics.calls > 40 &&
     initial.diagnostics.triangles > 20000 &&
     initial.diagnostics.post &&
     !initial.diagnostics.contextLost &&
     overflow.sw <= overflow.cw &&
-    play.drops === 13 &&
+    play.dropped === 13 &&
+    play.modeDrops.heavy === 1 &&
+    play.modeDrops.spread === 1 &&
+    play.modeDrops.mega === 1 &&
+    play.megaImpacts >= 1 &&
     play.won > 0 &&
+    lucky.last === "bullion" &&
+    lucky.spinsGained === 1 &&
+    lucky.bullions >= 1 &&
+    lucky.overlayOutcome === "bullion" &&
+    typeof lucky.resultText === "string" &&
+    lucky.resultText.includes("巨型金磚") &&
     fever.feverActive &&
     fever.bumpersUp &&
     fever.banner &&
+    gallery.cards === 10 &&
+    gallery.text &&
+    stored >= 20 &&
     errors.length === 0 &&
     badRequests.length === 0;
   if (!ok) failed = true;
   console.log(
-    `[${v.name}] ${ok ? "PASS" : "FAIL"} http=${status} brand="${brand}" coins0=${initial.coins} calls=${initial.diagnostics.calls} tris=${initial.diagnostics.triangles} play=${JSON.stringify(play)} fever=${JSON.stringify(fever)} errors=${errors.length} bad=${badRequests.length} this=${initial.diagnostics.width}x${initial.diagnostics.height}`,
+    `[${v.name}] ${ok ? "PASS" : "FAIL"} http=${status} brand="${brand}" calls=${initial.diagnostics.calls} tris=${initial.diagnostics.triangles} play=${JSON.stringify(play)} lucky=${JSON.stringify(lucky)} fever=${JSON.stringify(fever)} gallery=${JSON.stringify(gallery)} rank=${finalSnap.rank.name} cascadeBest=${finalSnap.cascade.best} errors=${errors.length} bad=${badRequests.length} vp=${initial.diagnostics.width}x${initial.diagnostics.height}`,
   );
   if (errors.length) console.log("errors:", errors.slice(0, 4));
   if (badRequests.length) console.log("bad requests:", badRequests.slice(0, 4));

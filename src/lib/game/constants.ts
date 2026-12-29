@@ -84,6 +84,44 @@ export const FEVER = {
   SLOT_BONUS_COINS: 2,
 } as const;
 
+/** 幸運輪 JACKPOT 感應閘 (v2.0.0): a golden moving gap above the bed. Coins that
+ * miss the FEVER ring and fall through the gate spin the Lucky Wheel. */
+export const JACKPOT = {
+  Y: 1.08,
+  Z: 0.1,
+  AMP: 2.2,
+  OMEGA: 0.72,
+  PHASE: 1.15,
+  RADIUS: 0.42,
+  DEPTH: 0.4,
+  COOLDOWN: 3.0,
+  /** Seconds before a pushed-off capsule is restocked. */
+  CAPSULE_RESTOCK: 2.6,
+  /** Max capsules on the field at once. */
+  MAX_CAPSULES: 1,
+} as const;
+
+/** 轉轉幸運輪 outcomes (v2.0.0). */
+export const LUCKY = {
+  RAIN_COUNT: 15,
+  BULLION_VALUE: 50,
+  BULLION_MASS: 5.5,
+  BULLION_MAX: 2,
+  BULLION_HALF: [0.34, 0.13, 0.19] as [number, number, number],
+  FEVER_METER: 50,
+  /** When Fever is already running the fever slice pays a bonus instead of extending it. */
+  FEVER_ACTIVE_SCORE: 3000,
+  FEVER_ACTIVE_COINS: 5,
+  /** Bullion counts as this many coins towards the arcade rank. */
+  BULLION_RANK_COINS: 5,
+} as const;
+
+/** 超級推力 Super Push (lucky wheel): pusher runs at double speed for 8 seconds. */
+export const SUPER_PUSH = {
+  DURATION: 8.0,
+  SPEED: 2.0,
+} as const;
+
 export const SHAKE = {
   COOLDOWN: 8.0,
   TILT_PER_SHAKE: 40,
@@ -128,3 +166,6 @@ export function coinColliderHalf(type: CoinTypeDef): [number, number, number] {
 }
 
 export const STORAGE_KEY = "coin-pusher-hk-3d:v1";
+
+/** Game version shown in docs / README. */
+export const GAME_VERSION = "2.0.0";

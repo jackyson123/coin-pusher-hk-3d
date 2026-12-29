@@ -1,5 +1,6 @@
 import { emptyCollection, PRIZE_CATALOG, type PrizeId } from "./catalog";
 import { SCORE, STORAGE_KEY } from "./constants";
+import { ARCADE_RANKS, rankIndexFor } from "./ranks";
 
 export interface SaveData {
   coins: number;
@@ -10,6 +11,18 @@ export interface SaveData {
   muted: boolean;
   totalDrops: number;
   totalWon: number;
+  /** Arcade Rank index (derived from totalWon, persisted so the badge survives reloads). */
+  rankIndex: number;
+  /** Index of the current rotating Arcade Mission. */
+  missionIndex: number;
+  /** Lifetime completed missions. */
+  missionsDone: number;
+  /** Best Cascade chain reached. */
+  bestCascade: number;
+  /** Lifetime Lucky Wheel spins. */
+  luckySpins: number;
+  /** Lifetime $50 gold bullions pushed off. */
+  bullionWon: number;
 }
 
 export function defaultSave(): SaveData {
@@ -22,6 +35,12 @@ export function defaultSave(): SaveData {
     muted: false,
     totalDrops: 0,
     totalWon: 0,
+    rankIndex: 0,
+    missionIndex: 0,
+    missionsDone: 0,
+    bestCascade: 0,
+    luckySpins: 0,
+    bullionWon: 0,
   };
 }
 
@@ -41,6 +60,9 @@ export function sanitizeSave(raw: unknown): SaveData {
     }
   }
   const score = num(r.score, base.score, 9_999_999_999);
+  const totalWon = num(r.totalWon, 0, 99_999_999);
+  const derivedRank = rankIndexFor(totalWon);
+  const storedRank = num(r.rankIndex, 0, ARCADE_RANKS.length - 1);
   return {
     coins: num(r.coins, base.coins, 999_999),
     score,
@@ -49,7 +71,13 @@ export function sanitizeSave(raw: unknown): SaveData {
     feverCount: num(r.feverCount, 0, 999_999),
     muted: r.muted === true,
     totalDrops: num(r.totalDrops, 0, 99_999_999),
-    totalWon: num(r.totalWon, 0, 99_999_999),
+    totalWon,
+    rankIndex: Math.max(derivedRank, storedRank),
+    missionIndex: num(r.missionIndex, 0, 999_999),
+    missionsDone: num(r.missionsDone, 0, 999_999),
+    bestCascade: num(r.bestCascade, 0, 9_999),
+    luckySpins: num(r.luckySpins, 0, 9_999_999),
+    bullionWon: num(r.bullionWon, 0, 9_999_999),
   };
 }
 

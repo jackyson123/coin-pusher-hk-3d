@@ -3,8 +3,10 @@ import type { PrizeId } from "@/lib/game/catalog";
 import {
   createBagTexture,
   createBunTexture,
+  createEggTartTexture,
   createMilkteaLabelTexture,
   createMinibusSignTexture,
+  createTramSideTexture,
 } from "./textures";
 
 /** Builds procedural 3D HK prize charms from shared geometries/materials. */
@@ -19,6 +21,8 @@ export function buildPrizeKit(): PrizeKit {
     createBagTexture(),
     createMinibusSignTexture(),
     createMilkteaLabelTexture(),
+    createEggTartTexture(),
+    createTramSideTexture(),
   ];
   const materials: THREE.Material[] = [];
   const geometries: THREE.BufferGeometry[] = [];
@@ -36,6 +40,8 @@ export function buildPrizeKit(): PrizeKit {
   const bagTex = textures[1];
   const signTex = textures[2];
   const teaLabelTex = textures[3];
+  const tartTex = textures[4];
+  const tramTex = textures[5];
 
   const bunMat = mat(new THREE.MeshStandardMaterial({ map: bunTex, roughness: 0.52, metalness: 0.05, emissive: 0x3a1f00, emissiveIntensity: 0.25 }));
   const butterMat = mat(new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.3, metalness: 0.05, emissive: 0x554000, emissiveIntensity: 0.35 }));
@@ -64,6 +70,36 @@ export function buildPrizeKit(): PrizeKit {
   );
   const signEdgeMat = mat(new THREE.MeshStandardMaterial({ color: 0x1c2140, metalness: 0.6, roughness: 0.4 }));
   const signFootMat = mat(new THREE.MeshStandardMaterial({ color: 0x11131f, metalness: 0.7, roughness: 0.5 }));
+
+  // ── v2.0.0 prize materials (tart / rice / traffic light / tram) ──
+  const pastryMat = mat(new THREE.MeshStandardMaterial({ color: 0xc98a2e, roughness: 0.72, metalness: 0.04, emissive: 0x2a1700, emissiveIntensity: 0.25 }));
+  const pastryLightMat = mat(new THREE.MeshStandardMaterial({ color: 0xe0a94a, roughness: 0.6, metalness: 0.04, emissive: 0x33200a, emissiveIntensity: 0.25 }));
+  const custardMat = mat(new THREE.MeshStandardMaterial({ map: tartTex, roughness: 0.34, metalness: 0.02, emissive: 0x6b4a00, emissiveIntensity: 0.5, envMapIntensity: 1.1 }));
+  const porcelainMat = mat(new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.22, metalness: 0.05, emissive: 0x1a2230, emissiveIntensity: 0.3 }));
+  const riceMat = mat(new THREE.MeshStandardMaterial({ color: 0xfffdf4, roughness: 0.55, emissive: 0x2a2620, emissiveIntensity: 0.25 }));
+  const charSiuMat = mat(new THREE.MeshStandardMaterial({ color: 0xc9422c, roughness: 0.42, emissive: 0x521208, emissiveIntensity: 0.45 }));
+  const yolkMat = mat(new THREE.MeshStandardMaterial({ color: 0xffb81c, roughness: 0.3, emissive: 0x6b3a00, emissiveIntensity: 0.6 }));
+  const scallionMat = mat(new THREE.MeshStandardMaterial({ color: 0x3fbf5a, roughness: 0.5, emissive: 0x0b2a10, emissiveIntensity: 0.3 }));
+  const bowlRimMat = mat(new THREE.MeshStandardMaterial({ color: 0x2f6fed, roughness: 0.4, emissive: 0x0a1c44, emissiveIntensity: 0.3 }));
+  const lightBodyMat = mat(new THREE.MeshStandardMaterial({ color: 0x17171f, metalness: 0.55, roughness: 0.42, envMapIntensity: 0.9 }));
+  const lightTrimMat = mat(new THREE.MeshStandardMaterial({ color: 0xf2c230, metalness: 0.3, roughness: 0.45, emissive: 0x4a3a00, emissiveIntensity: 0.3 }));
+  const lightRedMat = mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.35, 0.3), toneMapped: false }));
+  const lightAmberMat = mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 0.28, 0.08), toneMapped: false }));
+  const lightGreenMat = mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 2.6, 0.9), toneMapped: false }));
+  const tramSideMat = mat(
+    new THREE.MeshStandardMaterial({
+      map: tramTex,
+      roughness: 0.42,
+      metalness: 0.15,
+      emissive: 0xffffff,
+      emissiveMap: tramTex,
+      emissiveIntensity: 0.55,
+      envMapIntensity: 1.1,
+    }),
+  );
+  const tramEndMat = mat(new THREE.MeshStandardMaterial({ color: 0x1f9a5c, roughness: 0.42, metalness: 0.2, emissive: 0x0b3a22, emissiveIntensity: 0.4 }));
+  const tramRoofMat = mat(new THREE.MeshStandardMaterial({ color: 0x145c38, roughness: 0.5, metalness: 0.3 }));
+  const tramLampMat = mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, 2.4, 1.2), toneMapped: false }));
 
   const shadow = (obj: THREE.Object3D) => {
     obj.traverse((o) => {
@@ -247,6 +283,162 @@ export function buildPrizeKit(): PrizeKit {
     return g;
   }
 
+  /* ---------------- 酥皮蛋撻 Egg Tart ---------------- */
+  function buildTart(): THREE.Group {
+    const g = new THREE.Group();
+    // fluted pastry shell (slightly wider at the rim)
+    const shell = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.23, 0.185, 0.115, 24)), pastryMat);
+    shell.position.y = -0.01;
+    g.add(shell);
+    // crimped edge: ring of little pastry bumps
+    const bumpGeo = geo(new THREE.SphereGeometry(0.046, 10, 8));
+    const rimN = 16;
+    for (let i = 0; i < rimN; i += 1) {
+      const a = (i / rimN) * Math.PI * 2;
+      const b = new THREE.Mesh(bumpGeo, i % 2 === 0 ? pastryLightMat : pastryMat);
+      b.position.set(Math.cos(a) * 0.215, 0.055, Math.sin(a) * 0.215);
+      b.scale.set(1, 0.72, 1);
+      g.add(b);
+    }
+    // baked egg custard centre
+    const custard = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.182, 0.182, 0.032, 24)), custardMat);
+    custard.position.y = 0.05;
+    g.add(custard);
+    shadow(g);
+    return g;
+  }
+
+  /* ---------------- 叉燒煎蛋飯 Char Siu Rice Bowl ---------------- */
+  function buildRice(): THREE.Group {
+    const g = new THREE.Group();
+    const bowl = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.24, 0.155, 0.2, 24)), porcelainMat);
+    bowl.position.y = -0.08;
+    g.add(bowl);
+    const foot = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.12, 0.13, 0.035, 20)), porcelainMat);
+    foot.position.y = -0.185;
+    g.add(foot);
+    // blue rice-bowl rim stripe (茶餐廳雞公碗 vibe)
+    const rim = new THREE.Mesh(geo(new THREE.TorusGeometry(0.238, 0.016, 8, 30)), bowlRimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.02;
+    g.add(rim);
+    // fluffy rice mound
+    const rice = new THREE.Mesh(geo(new THREE.SphereGeometry(0.205, 20, 14)), riceMat);
+    rice.scale.set(1, 0.52, 1);
+    rice.position.y = 0.03;
+    g.add(rice);
+    // char siu slices fanned on one side
+    const sliceGeo = geo(new THREE.BoxGeometry(0.12, 0.022, 0.062));
+    for (let i = 0; i < 5; i += 1) {
+      const s = new THREE.Mesh(sliceGeo, charSiuMat);
+      s.position.set(-0.085 + (i % 2) * 0.014, 0.14 + i * 0.006, -0.07 + i * 0.036);
+      s.rotation.y = -0.3 + i * 0.12;
+      s.rotation.z = 0.12 + (i % 2) * 0.08;
+      g.add(s);
+    }
+    // sunny-side-up fried egg on the other side
+    const white = new THREE.Mesh(geo(new THREE.SphereGeometry(0.105, 16, 12)), whiteMat);
+    white.scale.set(1.15, 0.22, 1.1);
+    white.position.set(0.07, 0.135, 0.045);
+    g.add(white);
+    const yolk = new THREE.Mesh(geo(new THREE.SphereGeometry(0.052, 14, 12)), yolkMat);
+    yolk.scale.set(1, 0.55, 1);
+    yolk.position.set(0.075, 0.158, 0.045);
+    g.add(yolk);
+    // scallion sprinkles
+    const scGeo = geo(new THREE.BoxGeometry(0.026, 0.012, 0.014));
+    for (let i = 0; i < 4; i += 1) {
+      const sc = new THREE.Mesh(scGeo, scallionMat);
+      sc.position.set(0.02 + i * 0.03, 0.165 - i * 0.004, -0.03 + (i % 2) * 0.05);
+      sc.rotation.y = i * 0.7;
+      g.add(sc);
+    }
+    shadow(g);
+    return g;
+  }
+
+  /* ---------------- 港式紅綠燈 HK Traffic Light ---------------- */
+  function buildLight(): THREE.Group {
+    const g = new THREE.Group();
+    // yellow-bordered black housing
+    const frame = new THREE.Mesh(geo(new THREE.BoxGeometry(0.21, 0.56, 0.145)), lightTrimMat);
+    g.add(frame);
+    const body = new THREE.Mesh(geo(new THREE.BoxGeometry(0.175, 0.53, 0.16)), lightBodyMat);
+    g.add(body);
+    const lensGeo = geo(new THREE.CylinderGeometry(0.058, 0.058, 0.03, 20));
+    const hoodGeo = geo(new THREE.BoxGeometry(0.14, 0.022, 0.075));
+    const lenses: Array<[number, THREE.Material]> = [
+      [0.17, lightRedMat],
+      [0.0, lightAmberMat],
+      [-0.17, lightGreenMat],
+    ];
+    for (const [y, m] of lenses) {
+      const lens = new THREE.Mesh(lensGeo, m);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(0, y, 0.085);
+      g.add(lens);
+      const hood = new THREE.Mesh(hoodGeo, lightBodyMat);
+      hood.position.set(0, y + 0.066, 0.105);
+      g.add(hood);
+    }
+    // small pole stub + mounting bracket
+    const stub = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.026, 0.03, 0.08, 10)), lightBodyMat);
+    stub.position.y = -0.32;
+    g.add(stub);
+    const bracket = new THREE.Mesh(geo(new THREE.BoxGeometry(0.05, 0.05, 0.05)), lightTrimMat);
+    bracket.position.set(0, 0.3, 0);
+    g.add(bracket);
+    shadow(g);
+    return g;
+  }
+
+  /* ---------------- 叮叮電車模型 HK Double-Decker Tram ---------------- */
+  function buildTram(): THREE.Group {
+    const g = new THREE.Group();
+    // main two-deck body with painted windows on the long sides
+    const body = new THREE.Mesh(
+      geo(new THREE.BoxGeometry(0.62, 0.4, 0.25)),
+      [tramEndMat, tramEndMat, tramRoofMat, tramRoofMat, tramSideMat, tramSideMat],
+    );
+    g.add(body);
+    // rounded roof cap
+    const roof = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.125, 0.125, 0.6, 14, 1, false, 0, Math.PI)), tramRoofMat);
+    roof.rotation.z = Math.PI / 2;
+    roof.rotation.y = Math.PI / 2;
+    roof.scale.set(1, 1, 0.34);
+    roof.position.y = 0.2;
+    g.add(roof);
+    // cream waist stripes
+    const stripeGeo = geo(new THREE.BoxGeometry(0.625, 0.018, 0.255));
+    const stripe = new THREE.Mesh(stripeGeo, butterMat);
+    stripe.position.y = 0.012;
+    g.add(stripe);
+    // headlamp at the front
+    const lamp = new THREE.Mesh(geo(new THREE.SphereGeometry(0.03, 10, 8)), tramLampMat);
+    lamp.position.set(0.315, -0.08, 0);
+    g.add(lamp);
+    // wheels
+    const wheelGeo = geo(new THREE.CylinderGeometry(0.058, 0.058, 0.03, 14));
+    for (const x of [-0.19, 0.19]) {
+      for (const z of [-0.115, 0.115]) {
+        const w = new THREE.Mesh(wheelGeo, blackMat);
+        w.rotation.x = Math.PI / 2;
+        w.position.set(x, -0.222, z);
+        g.add(w);
+      }
+    }
+    // pantograph on the roof
+    const arm = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.008, 0.008, 0.11, 6)), goldMat);
+    arm.position.set(0, 0.275, 0);
+    arm.rotation.z = 0.5;
+    g.add(arm);
+    const bar = new THREE.Mesh(geo(new THREE.BoxGeometry(0.2, 0.012, 0.014)), goldMat);
+    bar.position.set(0.03, 0.33, 0);
+    g.add(bar);
+    shadow(g);
+    return g;
+  }
+
   const builders: Record<PrizeId, () => THREE.Group> = {
     bun: buildBun,
     fishball: buildFishball,
@@ -254,6 +446,10 @@ export function buildPrizeKit(): PrizeKit {
     milktea: buildMilktea,
     cat: buildCat,
     sign: buildSign,
+    tart: buildTart,
+    rice: buildRice,
+    light: buildLight,
+    tram: buildTram,
   };
 
   return {

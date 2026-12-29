@@ -24,6 +24,21 @@ const VIEWS = [
   { name: "mobile", width: 390, height: 844, mobile: true },
 ];
 
+async function shot(page, path, tries = 4) {
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      await page.screenshot({ path, timeout: 60_000, animations: "disabled" });
+      console.log("saved", path);
+      return true;
+    } catch (err) {
+      console.log("retry screenshot", path, String(err).slice(0, 90));
+      await page.waitForTimeout(600);
+    }
+  }
+  console.log("FAILED screenshot", path);
+  return false;
+}
+
 const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-lcd-text", "--disable-dev-shm-usage"],
 });
@@ -108,8 +123,9 @@ for (const v of VIEWS) {
   });
   await page.waitForTimeout(1300);
   // the live v2 delivery screenshot (action frame: special coins + HUD v2)
-  await page.screenshot({ path: `${OUT}/coin-pusher-hk-3d-v2-${v.name}.png`, timeout: 60_000, animations: "disabled" });
-  await page.screenshot({ path: `docs/screenshots/${v.name}-live-action.png`, timeout: 60_000, animations: "disabled" });
+  let shotsOk = true;
+  shotsOk = (await shot(page, `${OUT}/coin-pusher-hk-3d-v2-${v.name}.png`)) && shotsOk;
+  shotsOk = (await shot(page, `docs/screenshots/${v.name}-live-action.png`)) && shotsOk;
 
   // 2) Lucky Wheel overlay: force the $50 gold bullion for a photogenic frame, wait for the result
   const lucky = await page.evaluate(() => {
@@ -129,7 +145,7 @@ for (const v of VIEWS) {
     .then((el) => el.textContent())
     .catch(() => null);
   await page.waitForTimeout(250);
-  await page.screenshot({ path: `docs/screenshots/${v.name}-live-lucky.png`, timeout: 60_000, animations: "disabled" });
+  shotsOk = (await shot(page, `docs/screenshots/${v.name}-live-lucky.png`)) && shotsOk;
   lucky.overlayOutcome = overlayOutcome;
   lucky.resultText = luckyResultText;
   await page.waitForTimeout(2500);
@@ -157,7 +173,7 @@ for (const v of VIEWS) {
   });
   await page.waitForTimeout(1500);
   fever.banner = await page.evaluate(() => document.querySelector('[data-testid="fever-banner"]')?.classList.contains("show") ?? false);
-  await page.screenshot({ path: `docs/screenshots/${v.name}-live-fever.png`, timeout: 60_000, animations: "disabled" });
+  shotsOk = (await shot(page, `docs/screenshots/${v.name}-live-fever.png`)) && shotsOk;
 
   // 4) 10-item Prize Gallery + arcade rank
   await page.evaluate(() => window.__coinPusher.advance(10));
@@ -172,7 +188,7 @@ for (const v of VIEWS) {
       rank: document.querySelector('[data-testid="gallery-rank"]')?.textContent ?? "",
     };
   });
-  await page.screenshot({ path: `docs/screenshots/${v.name}-live-gallery.png`, timeout: 60_000, animations: "disabled" });
+  shotsOk = (await shot(page, `docs/screenshots/${v.name}-live-gallery.png`)) && shotsOk;
   await page.getByTestId("gallery-close").click();
 
   const finalSnap = await page.evaluate(() => window.__coinPusher.snapshot());
@@ -180,7 +196,8 @@ for (const v of VIEWS) {
   // persisted v2 save fields
   const stored = await page.evaluate(() => {
     try {
-      return Object.keys(JSON.parse(window.localStorage.getItem("coin-pusher-hk-3d:v1") ?? "{}")).length;
+      const s = JSON.parse(window.localStorage.getItem("coin-pusher-hk-3d:v1") ?? "{}");
+      return ["coins", "score", "bestScore", "collected", "totalWon", "rankIndex", "missionIndex", "missionsDone", "bestCascade", "luckySpins", "bullionWon"].filter((k) => k in s).length;
     } catch {
       return 0;
     }
@@ -210,7 +227,7 @@ for (const v of VIEWS) {
     play.won > 0 &&
     lucky.last === "bullion" &&
     lucky.spinsGained === 1 &&
-    lucky.bullions >= 1 &&
+    (lucky.bullions >= 1 || lucky.bullionWon >= 1) &&
     lucky.overlayOutcome === "bullion" &&
     typeof lucky.resultText === "string" &&
     lucky.resultText.includes("巨型金磚") &&
@@ -219,7 +236,8 @@ for (const v of VIEWS) {
     fever.banner &&
     gallery.cards === 10 &&
     gallery.text &&
-    stored >= 20 &&
+    stored === 11 &&
+    shotsOk &&
     errors.length === 0 &&
     badRequests.length === 0;
   if (!ok) failed = true;

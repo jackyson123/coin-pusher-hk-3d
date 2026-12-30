@@ -1,0 +1,53 @@
+# 投幣槽／滑道組件 (coin-chute.glb) — 旺角推銀機王 3D v2.1.0 · Sculta
+# Sculta Z-up -> glTF Y-up [x, z, -y]. Origin = housing centre; placed in Three at (0, 2.86, 0).
+# Compact hopper silhouette: three y 2.77..2.955, three z -0.30..0.265 (keeps the back-wall
+# 「對準 FEVER 光圈」instruction panel readable from the default camera).
+#   sculta x = three X (±4.15 = 8.3 wide hopper)
+#   sculta y = -three Z (front toward player is -y; housing front face at y=-0.215)
+#   sculta z = three Y - 2.86 (z -0.09 .. +0.095 => three y 2.77 .. 2.955)
+
+def rr(x0, x1, z0, z1, r, segs=4) = fillet2d([(x0, z0, r), (x1, z0, r), (x1, z1, r), (x0, z1, r)], segs=segs)
+
+# ---------------------------------------------------------------- housing (anodized graphite)
+_hs = fillet2d([(-0.215, -0.085, 0.018), (-0.215, 0.036, 0.026), (-0.170, 0.062, 0.020),
+                (0.250, 0.062, 0.026), (0.300, 0.022, 0.018), (0.300, -0.085, 0.018)], segs=4)
+_housing = extrude2d(_hs, -4.150, 4.150, plane="yz")
+# trough milled along the top for the coin feed slot
+_housing = _housing | cut(box(4.900, 0.130, 0.080, at=(0, 0, 0.062)))
+housing = _housing | smooth(24) | mat("chute_graphite", color=(0.14, 0.15, 0.20), metallic=0.9, roughness=0.40) | group("chute/housing")
+
+# ---------------------------------------------------------------- top plate (brushed stainless)
+_tp = extrude2d(rr(-4.080, 4.080, -0.225, 0.290, 0.048, segs=5), 0.062, 0.095)
+_tp = _tp | cut(extrude2d(rr(-2.320, 2.320, -0.050, 0.050, 0.045, segs=5), 0.020, 0.110))
+# machined brushing grooves across the plate
+_tp = _tp | cut([box(7.700, 0.010, 0.006, at=(0, y, 0.0955)) for y in [-0.200, -0.155, 0.150, 0.195, 0.240]])
+top_plate = _tp | mat("chute_steel", color=(0.55, 0.59, 0.67), metallic=1.0, roughness=0.32) | group("chute/top_plate")
+
+# ---------------------------------------------------------------- front bezel frame (brushed stainless)
+_outer = rr(-4.050, 4.050, -0.070, 0.062, 0.032, segs=5)
+_window = rr(-3.450, 3.450, -0.040, 0.040, 0.020, segs=8)
+_bz = extrude2d(_outer, -0.245, -0.205, holes=[[(x, z) for (x, z) in _window]], plane="xz")
+# vent slits punched through the left/right wings of the bezel
+_bz = _bz | cut([box(0.320, 0.060, 0.016, at=(s * 3.740, -0.225, z)) for s in [-1, 1] for z in [-0.026, 0.026]])
+bezel = _bz | intent("display") | mat("chute_steel", color=(0.55, 0.59, 0.67), metallic=1.0, roughness=0.32) | group("chute/bezel")
+
+# ---------------------------------------------------------------- guide rails (polished chrome)
+slot_rail_front = cyl(0.012, 4.900, segs=12, axis=x, at=(0, -0.072, 0.111)) | smooth(30) | intent("display") | mat("chute_chrome", color=(0.74, 0.78, 0.84), metallic=1.0, roughness=0.14) | group("chute/slot_rail_front")
+slot_rail_back = cyl(0.012, 4.900, segs=12, axis=x, at=(0, 0.072, 0.111)) | smooth(30) | intent("display") | mat("chute_chrome", color=(0.74, 0.78, 0.84), metallic=1.0, roughness=0.14) | group("chute/slot_rail_back")
+mouth_rail = cyl(0.014, 6.860, segs=12, axis=x, at=(0, -0.222, -0.018)) | smooth(30) | intent("display") | mat("chute_chrome", color=(0.74, 0.78, 0.84), metallic=1.0, roughness=0.14) | group("chute/mouth_rail")
+mouth_strip = box(6.860, 0.030, 0.028, at=(0, -0.220, 0.014)) | intent("display") | mat("chute_chrome", color=(0.74, 0.78, 0.84), metallic=1.0, roughness=0.16) | group("chute/mouth_strip")
+# sloped coin-exit apron under the mouth
+_apron_p = fillet2d([(-0.262, -0.090, 0.006), (-0.170, -0.090, 0.010), (-0.190, -0.074, 0.006), (-0.262, -0.072, 0.004)], segs=4)
+exit_apron = extrude2d(_apron_p, -4.060, 4.060, plane="yz") | intent("display") | mat("chute_chrome", color=(0.74, 0.78, 0.84), metallic=1.0, roughness=0.16) | group("chute/exit_apron")
+
+# ---------------------------------------------------------------- end caps (polished chrome)
+_cap_p = fillet2d([(-0.240, -0.085, 0.016), (-0.240, 0.030, 0.024), (-0.188, 0.068, 0.020), (0.250, 0.070, 0.020),
+                   (0.308, 0.020, 0.018), (0.308, -0.085, 0.016)], segs=4)
+cap_left = extrude2d(_cap_p, -4.185, -4.125, plane="yz") | smooth(24) | mat("chute_chrome", color=(0.74, 0.78, 0.84), metallic=1.0, roughness=0.16) | group("chute/cap_left")
+cap_right = extrude2d(_cap_p, 4.125, 4.185, plane="yz") | smooth(24) | mat("chute_chrome", color=(0.74, 0.78, 0.84), metallic=1.0, roughness=0.16) | group("chute/cap_right")
+
+# ---------------------------------------------------------------- hex fasteners (instanced)
+_bolt = (cyl(0.010, 0.012, segs=6, axis=y) | add(cyl(0.005, 0.004, segs=8, axis=y, at=(0, -0.007, 0)))) | mat("chute_zinc", color=(0.70, 0.70, 0.66), metallic=1.0, roughness=0.25)
+_xs_b = [-3.30, -2.20, -1.10, 0.0, 1.10, 2.20, 3.30]
+inst(_bolt, at=[(x, -0.247, z) for x in _xs_b for z in [-0.055, 0.055]], name="bezel_bolt")
+inst(_bolt, at=[(-4.186, 0.0, 0.004), (4.186, 0.0, 0.004)], rot=[(0, 0, 90), (0, 0, -90)], name="cap_bolt")

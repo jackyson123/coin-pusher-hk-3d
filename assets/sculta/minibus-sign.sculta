@@ -1,0 +1,36 @@
+# 霓虹小巴牌框 (minibus-sign.glb) — 旺角推銀機王 3D v2.1.0 · Sculta
+# Hard-surface bezel frame for the 旺角—荃灣 red minibus sign (prize "sign").
+# Sculta Z-up -> glTF Y-up [x, z, -y]. Origin = prize mesh centre; collider half [0.32, 0.19, 0.07].
+#   sculta x = three X (±0.335)   sculta y = -three Z (front face -y => three +z)   sculta z = three Y
+# Window is 0.490 × 0.288 (aspect 1.70) — matches the 512×300 小巴牌 texture with no stretch.
+
+def rr(x0, x1, z0, z1, r, segs=4) = fillet2d([(x0, z0, r), (x1, z0, r), (x1, z1, r), (x0, z1, r)], segs=segs)
+
+# ---------------------------------------------------------------- bezel frame (anodized navy) with neon channel
+_win = rr(-0.245, 0.245, -0.144, 0.144, 0.020, segs=4)
+_frame = extrude2d(rr(-0.335, 0.335, -0.185, 0.185, 0.048, segs=5), -0.065, 0.065, holes=[[(x, z) for (x, z) in _win]], plane="xz")
+# recessed ring groove on both faces that seats the pink neon tube
+_groove_o = rr(-0.319, 0.319, -0.171, 0.171, 0.042, segs=5)
+_groove_i = rr(-0.291, 0.291, -0.149, 0.149, 0.030, segs=4)
+_frame = _frame | cut(extrude2d(_groove_o, -0.082, -0.050, holes=[[(x, z) for (x, z) in _groove_i]], plane="xz"))
+_frame = _frame | cut(extrude2d(_groove_o, 0.050, 0.082, holes=[[(x, z) for (x, z) in _groove_i]], plane="xz"))
+frame = _frame | bevel(outer_rim, 0.006, segs=1) | mat("sign_navy", color=(0.075, 0.095, 0.17), metallic=0.85, roughness=0.34) | group("sign/frame")
+
+# ---------------------------------------------------------------- recessed backing panel (texture planes sit on it)
+backing = extrude2d(_win, -0.045, 0.045, plane="xz") | mat("sign_backing", color=(0.02, 0.022, 0.035), metallic=0.3, roughness=0.5) | group("sign/backing")
+
+# ---------------------------------------------------------------- mounting foot (navy + brass trim)
+_foot = extrude2d(rr(-0.170, 0.170, -0.050, 0.050, 0.012, segs=4), -0.215, -0.185) | bevel(top_rim, 0.006, segs=1)
+foot = _foot | mat("sign_navy", color=(0.075, 0.095, 0.17), metallic=0.85, roughness=0.34) | group("sign/foot")
+_foot_band = extrude2d(rr(-0.172, 0.172, -0.052, 0.052, 0.012, segs=4), -0.200, -0.193, holes=[[(x, y) for (x, y) in rr(-0.160, 0.160, -0.041, 0.041, 0.008, segs=4)]])
+foot_band = _foot_band | mat("sign_brass", color=(0.90, 0.68, 0.30), metallic=1.0, roughness=0.20) | group("sign/foot_band")
+
+# ---------------------------------------------------------------- hanging lugs (brass) on top
+def lug(xc) = extrude2d(rr(-0.026, 0.026, 0.183, 0.214, 0.010, segs=4), -0.020, 0.020, plane="xz", holes=[[(x, z) for (x, z) in circle2d(0.010, segs=10, at=(0, 0.202))]]) | move(xc, 0, 0)
+lug_left = lug(-0.230) | mat("sign_brass", color=(0.90, 0.68, 0.30), metallic=1.0, roughness=0.20) | group("sign/lug_left")
+lug_right = lug(0.230) | mat("sign_brass", color=(0.90, 0.68, 0.30), metallic=1.0, roughness=0.20) | group("sign/lug_right")
+
+# ---------------------------------------------------------------- hex bolts (instanced)
+_bolt = cyl(0.009, 0.012, segs=6, axis=y) | mat("sign_zinc", color=(0.80, 0.79, 0.74), metallic=1.0, roughness=0.22)
+inst(_bolt, at=[(sx * 0.268, -0.066, sz * 0.092) for sx in [-1, 1] for sz in [-1, 1]], name="bezel_bolt")
+inst(_bolt, at=[(sx * 0.110, -0.050, -0.198) for sx in [-1, 1]], name="foot_bolt")

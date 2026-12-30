@@ -1,0 +1,43 @@
+# 金屬推板／前護欄 (pusher-bar.glb) — 旺角推銀機王 3D v2.1.0 · Sculta
+# Sculta Z-up -> glTF Y-up [x, z, -y]. Origin = piston group origin (Three: 0,0,pusherFrontZ(t)).
+#   sculta x  = three X  (±3.32 = 6.64 wide, matches cannon-es shelf half-width 3.32)
+#   sculta y  = -three Z (front pushing face at y=0; body extends back to y=+0.45)
+#   sculta z  = three Y  (0 .. 0.30 = TABLE.PUSHER_HEIGHT, top surface where coins ride)
+
+def rr(x0, x1, y0, y1, r, segs=4) = fillet2d([(x0, y0, r), (x1, y0, r), (x1, y1, r), (x0, y1, r)], segs=segs)
+
+# ---------------------------------------------------------------- wedge body (graphite anodized)
+_ps = fillet2d([(0.000, 0.000, 0.012), (0.000, 0.262, 0.030), (0.038, 0.300, 0.028), (0.418, 0.300, 0.020),
+                (0.450, 0.268, 0.022), (0.450, 0.000, 0.020)], segs=4)
+_body = extrude2d(_ps, -3.320, 3.320, plane="yz")
+# radiator louvre slits in the mid front band (z 0.085..0.145)
+_body = _body | cut([box(6.560, 0.045, 0.016, at=(0, 0.002, z)) for z in [0.097, 0.114, 0.131]])
+# mounting pockets at the back
+_body = _body | cut([box(0.30, 0.06, 0.10, at=(s * 2.8, 0.452, 0.14)) for s in [-1, 1]])
+pusher_body = _body | smooth(24) | mat("pusher_body", color=(0.14, 0.15, 0.20), metallic=0.92, roughness=0.40) | group("pusher/body")
+
+# ---------------------------------------------------------------- top deck plate (brushed stainless)
+_dp = extrude2d(rr(-3.260, 3.260, 0.055, 0.415, 0.045, segs=5), 0.292, 0.306)
+# heat-sink stripes milled along the back of the deck
+_dp = _dp | cut([box(5.900, 0.024, 0.014, at=(0, y, 0.306)) for y in [0.250, 0.292, 0.334, 0.376, 0.418]])
+deck_plate = _dp | intent("display") | mat("pusher_steel", color=(0.66, 0.70, 0.78), metallic=1.0, roughness=0.26) | group("pusher/deck_plate")
+
+# ---------------------------------------------------------------- brass two-tone trim band (front)
+_tb = extrude2d(rr(-3.300, 3.300, 0.148, 0.236, 0.022, segs=4), -0.018, 0.008, plane="xz")
+# thin engraved pinstripe along the band
+_tb = _tb | cut(box(6.000, 0.010, 0.008, at=(0, -0.019, 0.192)))
+trim_band = _tb | intent("display") | mat("pusher_brass", color=(0.90, 0.68, 0.30), metallic=1.0, roughness=0.20) | group("pusher/trim_band")
+
+# ---------------------------------------------------------------- chrome skid rail + end bumpers
+_skid_p = fillet2d([(-0.028, 0.000, 0.014), (0.030, 0.000, 0.010), (0.030, 0.068, 0.012), (-0.012, 0.084, 0.016), (-0.028, 0.070, 0.014)], segs=4)
+skid_rail = extrude2d(_skid_p, -3.300, 3.300, plane="yz") | smooth(24) | intent("display") | mat("pusher_chrome", color=(0.86, 0.89, 0.94), metallic=1.0, roughness=0.08) | group("pusher/skid_rail")
+
+_cap_p = fillet2d([(-0.030, 0.000, 0.014), (0.440, 0.000, 0.016), (0.462, 0.022, 0.016), (0.462, 0.260, 0.016),
+                   (0.430, 0.312, 0.018), (0.040, 0.312, 0.018), (-0.030, 0.276, 0.020)], segs=4)
+end_cap_left = extrude2d(_cap_p, -3.352, -3.300, plane="yz") | smooth(24) | mat("pusher_chrome", color=(0.86, 0.89, 0.94), metallic=1.0, roughness=0.10) | group("pusher/end_cap_left")
+end_cap_right = extrude2d(_cap_p, 3.300, 3.352, plane="yz") | smooth(24) | mat("pusher_chrome", color=(0.86, 0.89, 0.94), metallic=1.0, roughness=0.10) | group("pusher/end_cap_right")
+
+# ---------------------------------------------------------------- hex rivets (instanced on the brass band)
+_rivet = (cyl(0.021, 0.016, segs=6, axis=y) | add(cyl(0.010, 0.005, segs=10, axis=y, at=(0, -0.010, 0)))) | mat("pusher_rivet", color=(0.80, 0.78, 0.72), metallic=1.0, roughness=0.22)
+inst(_rivet, at=[(x, -0.016, 0.192) for x in [-2.85, -2.28, -1.71, -1.14, -0.57, 0.0, 0.57, 1.14, 1.71, 2.28, 2.85]], name="band_rivet")
+inst(_rivet, at=[(-3.352, 0.215, 0.150), (3.352, 0.215, 0.150)], rot=[(0, 0, 90), (0, 0, -90)], name="cap_rivet")

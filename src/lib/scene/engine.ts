@@ -63,6 +63,8 @@ import { buildCabinet, type CabinetRefs } from "./cabinet";
 import { buildMaterialKit, type MaterialKit } from "./materials";
 import { buildPost, type PostRig } from "./post";
 import { buildPrizeKit, type PrizeKit } from "./prizes";
+import { PRIZE_MODEL_MAP, type ModelId } from "./modelCatalog";
+import { ModelBank } from "./models";
 
 const FIXED_DT = 1 / 90;
 const MAX_SUBSTEPS = 4;
@@ -150,6 +152,8 @@ export class CoinPusherEngine {
   private cabinet: CabinetRefs | null = null;
   private prizeKit: PrizeKit | null = null;
   private bonusKit: BonusKit | null = null;
+  /** v2.1.0 Sculta hard-surface models (/models/*.glb) loaded in the background with fallbacks. */
+  private models: ModelBank = new ModelBank();
   private envRT: THREE.WebGLRenderTarget | null = null;
   private coinMeshes: THREE.InstancedMesh[] = [];
   private baseCamPos = new THREE.Vector3(0, 6, 8.5);
@@ -466,10 +470,16 @@ export class CoinPusherEngine {
     for (const m of envMats) m.dispose();
     pmrem.dispose();
 
-    this.cabinet = buildCabinet(scene, kit, this.quality);
-    this.prizeKit = buildPrizeKit();
-    this.bonusKit = buildBonusKit();
+    this.cabinet = buildCabinet(scene, kit, this.quality, this.models);
+    this.prizeKit = buildPrizeKit(this.models);
+    this.bonusKit = buildBonusKit(this.models);
     scene.add(this.bonusKit.gate);
+    // Swap in Sculta GLB models whenever they finish loading (procedural meshes stay until then).
+    this.models.preload();
+    for (const [kind, id] of Object.entries(PRIZE_MODEL_MAP) as Array<[PrizeId, ModelId]>) {
+      this.models.whenReady(id, () => this.rebuildPrizeKind(kind));
+    }
+    this.models.whenReady("gold-bullion", () => this.rebuildBullionMeshes());
     this.post = buildPost(renderer, scene, camera, { quality: this.quality, width: 2, height: 2 });
 
     // coin instanced meshes
@@ -778,6 +788,34 @@ export class CoinPusherEngine {
     p.mesh.quaternion.set(q.x, q.y, q.z, q.w);
   }
 
+  /** v2.1.0: rebuild live prize meshes of `kind` once its Sculta .glb template has loaded. */
+  private rebuildPrizeKind(kind: PrizeId) {
+    const scene = this.scene;
+    const prizeKit = this.prizeKit;
+    if (!scene || !prizeKit) return;
+    for (const p of this.activePrizes) {
+      if (p.kind !== kind || !p.mesh) continue;
+      scene.remove(p.mesh);
+      p.mesh = prizeKit.build(kind);
+      scene.add(p.mesh);
+      this.syncPrizeMesh(p);
+    }
+  }
+
+  /** v2.1.0: swap any in-flight $50 bullion onto the Sculta gold-bullion.glb mesh. */
+  private rebuildBullionMeshes() {
+    const scene = this.scene;
+    const bonusKit = this.bonusKit;
+    if (!scene || !bonusKit) return;
+    for (const b of this.bullions) {
+      if (!b.mesh) continue;
+      scene.remove(b.mesh);
+      b.mesh = bonusKit.buildBullion();
+      scene.add(b.mesh);
+      this.syncBonusMesh(b);
+    }
+  }
+
   private deactivatePrize(p: PrizeEntity, index: number) {
     p.active = false;
     this.world?.removeBody(p.body);
@@ -827,21 +865,21 @@ export class CoinPusherEngine {
     this.capsules.splice(index, 1);
   }
 
-  private spawnBullion(): BullionEntity | null {
+  private spawnBullion(px?: number, py = 2.6, pz = 1.95): BullionEntity | null {
     const world = this.world;
     if (!world) return null;
     let live = 0;
     for (const b of this.bullions) if (b.state === "live") live += 1;
     if (live >= LUCKY.BULLION_MAX) return null;
     const half = LUCKY.BULLION_HALF;
-    const x = (this.rngRuntime() * 2 - 1) * 1.5;
+    const x = px ?? (this.rngRuntime() * 2 - 1) * 1.5;
     // The bullion uses the COIN contact material (low bed/coin friction) so it
     // slides with the pile like a giant heavy coin and shoves the wave forward.
     const body = new CANNON.Body({
       mass: LUCKY.BULLION_MASS,
       material: this.cm.coin,
       shape: new CANNON.Box(new CANNON.Vec3(half[0], half[1], half[2])),
-      position: new CANNON.Vec3(x, 2.6, 1.95),
+      position: new CANNON.Vec3(x, py, pz),
       linearDamping: 0.015,
       angularDamping: 0.5,
       allowSleep: false,
@@ -1898,6 +1936,7 @@ export class CoinPusherEngine {
     if (this.dirtySave) this.flushSave();
     this.teardownGL();
     this.audio.dispose();
+    this.models.dispose();
     this.world = null;
   }
 
@@ -1909,6 +1948,17 @@ export class CoinPusherEngine {
   debugSpawnCapsule(x: number, z: number, y = 0.5): boolean {
     while (this.capsules.length > 0) this.deactivateCapsule(this.capsules[this.capsules.length - 1], this.capsules.length - 1);
     return Boolean(this.spawnCapsule(x, z, y, 0));
+  }
+
+  /** Test/QA helper: drop a specific prize kind on the bed (for screenshots / model checks). */
+  debugSpawnPrize(kind: PrizeId, x = 0, z = 1.1, y?: number): boolean {
+    if (this.activePrizes.length >= TABLE.MAX_PRIZES) return false;
+    return Boolean(this.spawnPrize(kind, x, z, y, 0, 0));
+  }
+
+  /** Test/QA helper: drop the $50 Sculta gold bullion at (x, z) without the Lucky Wheel overlay. */
+  debugSpawnBullion(x = 0, z = 1.95, y = 0.4): boolean {
+    return Boolean(this.spawnBullion(x, y, z));
   }
 
   getSnapshot(): EngineSnapshot {
@@ -2018,6 +2068,7 @@ export class CoinPusherEngine {
         bodies: this.world ? this.world.bodies.length : 0,
         flash: Math.round(this.flash * 1000) / 1000,
         exposure: this.renderer ? Math.round(this.renderer.toneMappingExposure * 1000) / 1000 : 1,
+        models: this.models.stats(),
       },
       pools: {
         coinsActive: this.activeCoins.length,

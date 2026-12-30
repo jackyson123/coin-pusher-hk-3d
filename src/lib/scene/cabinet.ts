@@ -10,6 +10,8 @@ import {
   createPosterTexture,
   createSidePanelTexture,
 } from "./textures";
+import type { ModelBank, ModelSpawnOptions } from "./models";
+import type { ModelId } from "./modelCatalog";
 
 
 function box(w: number, h: number, d: number, mat: THREE.Material | THREE.Material[]) {
@@ -31,7 +33,7 @@ export interface CabinetRefs {
   dispose(): void;
 }
 
-export function buildCabinet(scene: THREE.Scene, kit: MaterialKit, quality: "high" | "low"): CabinetRefs {
+export function buildCabinet(scene: THREE.Scene, kit: MaterialKit, quality: "high" | "low", models?: ModelBank): CabinetRefs {
   const root = new THREE.Group();
   root.name = "cabinet";
   scene.add(root);
@@ -40,6 +42,24 @@ export function buildCabinet(scene: THREE.Scene, kit: MaterialKit, quality: "hig
   const own = <T extends { dispose(): void }>(x: T): T => {
     owned.push(x);
     return x;
+  };
+
+  // v2.1.0 Sculta hard-surface upgrades: a slot group holds the procedural fallback mesh until
+  // the matching .glb has loaded, then swaps in the GLB clone (the bank keeps the template).
+  let cabinetDisposed = false;
+  const addModelToSlot = (modelId: ModelId, holder: THREE.Group, opts: ModelSpawnOptions) => {
+    if (!models) return;
+    models.whenReady(modelId, () => {
+      if (cabinetDisposed) return;
+      const clone = models.spawn(modelId, opts);
+      if (!clone) return;
+      for (const ch of [...holder.children]) {
+        holder.remove(ch);
+        const pm = ch as THREE.Mesh;
+        if (pm.isMesh && pm.geometry && !pm.userData.sharedModel) pm.geometry.dispose();
+      }
+      holder.add(clone);
+    });
   };
 
   const neonPinkMats: THREE.MeshBasicMaterial[] = [];
@@ -161,16 +181,21 @@ export function buildCabinet(scene: THREE.Scene, kit: MaterialKit, quality: "hig
   const pistonGroup = new THREE.Group();
   root.add(pistonGroup);
   const pistonMatArr = [kit.darkMetal, kit.darkMetal, kit.shelf, kit.darkMetal, kit.chrome, kit.darkMetal];
+  // v2.1.0 Sculta pusher-bar.glb (same 6.64 × 0.30 × 0.45 footprint as the cannon-es shelf body)
+  const pusherSlot = new THREE.Group();
+  pusherSlot.name = "pusher-bar-slot";
   const pistonBox = box(TABLE.PLAY_HALF_W * 2 + 0.04, TABLE.PUSHER_HEIGHT, TABLE.PUSHER_DEPTH, pistonMatArr);
   pistonBox.position.set(0, TABLE.PUSHER_HEIGHT / 2, -TABLE.PUSHER_DEPTH / 2);
   pistonBox.receiveShadow = true;
-  pistonGroup.add(pistonBox);
+  pusherSlot.add(pistonBox);
+  const pistonFrontChrome = box(TABLE.PLAY_HALF_W * 2 + 0.06, 0.11, 0.05, kit.chrome);
+  pistonFrontChrome.position.set(0, 0.075, 0.015);
+  pusherSlot.add(pistonFrontChrome);
+  pistonGroup.add(pusherSlot);
+  addModelToSlot("pusher-bar", pusherSlot, { castShadow: true, receiveShadow: true });
   const pistonGlow = box(TABLE.PLAY_HALF_W * 2 + 0.04, 0.045, 0.045, makeNeon("cyan"));
   pistonGlow.position.set(0, TABLE.PUSHER_HEIGHT - 0.03, 0.02);
   pistonGroup.add(pistonGlow);
-  const pistonFrontChrome = box(TABLE.PLAY_HALF_W * 2 + 0.06, 0.11, 0.05, kit.chrome);
-  pistonFrontChrome.position.set(0, 0.075, 0.015);
-  pistonGroup.add(pistonFrontChrome);
   const shelfMesh = pistonGroup as unknown as THREE.Mesh;
   pistonGroup.position.set(0, 0, pusherFrontZ(0));
 
@@ -230,13 +255,19 @@ export function buildCabinet(scene: THREE.Scene, kit: MaterialKit, quality: "hig
   }
 
   /* ---------------------------------------------------------- */
-  /* Top hopper / chute bar                                      */
+  /* Top hopper / chute bar — v2.1.0 Sculta coin-chute.glb       */
   /* ---------------------------------------------------------- */
+  const chuteSlot = new THREE.Group();
+  chuteSlot.name = "coin-chute-slot";
+  chuteSlot.position.set(0, 2.86, 0);
   const hopper = box(TABLE.GUTTER_OUT * 2 + 0.1, 0.14, 0.62, kit.darkMetal);
-  hopper.position.set(0, 2.86, TABLE.CHUTE_Z - 0.12);
-  root.add(hopper);
+  hopper.position.set(0, 0, TABLE.CHUTE_Z - 0.12);
+  chuteSlot.add(hopper);
+  root.add(chuteSlot);
+  addModelToSlot("coin-chute", chuteSlot, { castShadow: false, receiveShadow: true });
+  // neon under-glow strips stay as hand-coded HDR neon so Fever recolours them (see updateVisuals)
   const hopperGlow = box(TABLE.PLAY_HALF_W * 2 + 0.2, 0.05, 0.07, makeNeon("pink"));
-  hopperGlow.position.set(0, 2.78, TABLE.CHUTE_Z + 0.2);
+  hopperGlow.position.set(0, 2.766, TABLE.CHUTE_Z + 0.155);
   root.add(hopperGlow);
   for (const s of [-1, 1]) {
     const rail = box(0.1, 0.1, TABLE.CHUTE_Z - TABLE.BED_BACK_Z + 0.2, kit.chrome);
@@ -331,9 +362,14 @@ export function buildCabinet(scene: THREE.Scene, kit: MaterialKit, quality: "hig
     bottomNeon.position.set(s * (TABLE.GUTTER_OUT - 0.09), 0.04, sideCz);
     root.add(bottomNeon);
 
+    // v2.1.0 Sculta cabinet-trim.glb upright (neon tube sits inside its front channel)
+    const pillarSlot = new THREE.Group();
+    pillarSlot.name = "cabinet-trim-slot";
+    pillarSlot.position.set(s * (TABLE.GUTTER_OUT + 0.08), 1.35, TABLE.BED_FRONT_Z + 0.56);
     const pillarFront = box(0.34, 3.3, 0.34, kit.darkMetal);
-    pillarFront.position.set(s * (TABLE.GUTTER_OUT + 0.08), 1.35, TABLE.BED_FRONT_Z + 0.56);
-    root.add(pillarFront);
+    pillarSlot.add(pillarFront);
+    root.add(pillarSlot);
+    addModelToSlot("cabinet-trim", pillarSlot, { castShadow: true, receiveShadow: true });
     const pillarNeon = box(0.08, 3.0, 0.08, makeNeon(s < 0 ? "pink" : "cyan"));
     pillarNeon.position.set(s * (TABLE.GUTTER_OUT + 0.08), 1.45, TABLE.BED_FRONT_Z + 0.74);
     root.add(pillarNeon);
@@ -572,12 +608,14 @@ export function buildCabinet(scene: THREE.Scene, kit: MaterialKit, quality: "hig
   const discoLights = [pinkLight, cyanLight, backLight];
 
   const dispose = () => {
+    cabinetDisposed = true;
     scene.remove(root);
     scene.remove(room);
     scene.remove(key, key.target, key2, key2.target, pinkLight, cyanLight, goldLight, backLight, hemi, fill);
     root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && m.geometry) m.geometry.dispose();
+      // GLB clones share geometry/materials with the ModelBank template — never dispose those here
+      if (m.isMesh && m.geometry && !m.userData.sharedModel) m.geometry.dispose();
       const sp = o as THREE.Sprite;
       if (sp.isSprite && sp.material) sp.material.dispose();
     });

@@ -1,0 +1,46 @@
+# 機殼邊柱／霓虹燈柱 (cabinet-trim.glb) — 旺角推銀機王 3D v2.1.0 · Sculta
+# Retro arcade chamfered aluminium upright. Sculta Z-up -> glTF Y-up [x, z, -y].
+# Origin = column centre; placed in Three at (±4.2, 1.35, 2.96) — flip free (symmetric in x).
+#   sculta x = three X (±0.20)
+#   sculta y = -three Z (front toward player = -y, front face at y=-0.18)
+#   sculta z = three Y - 1.35 (z -1.65 .. +1.64 => three y -0.30 .. 2.99)
+
+def rr(x0, x1, z0, z1, r, segs=4) = fillet2d([(x0, z0, r), (x1, z0, r), (x1, z1, r), (x0, z1, r)], segs=segs)
+def sq(h, r, segs=6) = fillet2d([(-h, -h, r), (h, -h, r), (h, h, r), (-h, h, r)], segs=segs)
+
+# ---------------------------------------------------------------- column extrusion (graphite anodized)
+_col = extrude2d(sq(0.180, 0.055, segs=6), -1.650, 1.500)
+# front neon channel (holds the cabinet's pink/cyan neon tube)
+_col = _col | cut(box(0.100, 0.075, 3.040, at=(0, -0.188, 0.100)))
+# fluted extrusion grooves on the side faces and back face
+_col = _col | cut([box(0.060, 0.060, 3.060, at=(s * 0.180, 0.040, 0)) for s in [-1, 1]])
+_col = _col | cut(box(0.070, 0.060, 3.060, at=(0, 0.180, 0)))
+# exhaust louvres: low on the inner/outer side faces
+_col = _col | cut([box(0.060, 0.130, 0.018, at=(s * 0.180, -0.040, z)) for s in [-1, 1] for z in [-1.330, -1.290, -1.250, -1.210, -1.170]])
+column_ext = _col | smooth(24) | mat("trim_graphite", color=(0.13, 0.14, 0.19), metallic=0.92, roughness=0.36) | group("trim/column")
+
+# ---------------------------------------------------------------- brushed aluminium front rails (flanking the neon)
+rail_left = extrude2d(rr(-0.108, -0.062, -1.470, 1.400, 0.014, segs=4), -0.196, -0.150, plane="xz") | mat("trim_aluminium", color=(0.62, 0.64, 0.70), metallic=1.0, roughness=0.26) | group("trim/rail_left")
+rail_right = extrude2d(rr(0.062, 0.108, -1.470, 1.400, 0.014, segs=4), -0.196, -0.150, plane="xz") | mat("trim_aluminium", color=(0.62, 0.64, 0.70), metallic=1.0, roughness=0.26) | group("trim/rail_right")
+
+# ---------------------------------------------------------------- brass collar + chrome top cap
+_collar = extrude2d(sq(0.192, 0.060, segs=6), 1.415, 1.500, holes=[[(x, y) for (x, y) in sq(0.178, 0.053, segs=6)]])
+collar = _collar | mat("trim_brass", color=(0.90, 0.68, 0.30), metallic=1.0, roughness=0.20) | group("trim/collar")
+
+_top = extrude2d(sq(0.196, 0.060, segs=6), 1.500, 1.620) | bevel(top_rim, 0.022, segs=2) | mat("trim_chrome", color=(0.86, 0.89, 0.94), metallic=1.0, roughness=0.08) | group("trim/top_cap")
+
+# ---------------------------------------------------------------- base plinth (aluminium + brass band)
+_plinth = extrude2d(sq(0.208, 0.064, segs=6), -1.650, -1.540) | bevel(top_rim, 0.020, segs=2)
+base_plinth = _plinth | mat("trim_aluminium", color=(0.62, 0.64, 0.70), metallic=1.0, roughness=0.30) | group("trim/base_plinth")
+_band = extrude2d(sq(0.206, 0.064, segs=6), -1.565, -1.535, holes=[[(x, y) for (x, y) in sq(0.194, 0.058, segs=6)]])
+base_band = _band | mat("trim_brass", color=(0.90, 0.68, 0.30), metallic=1.0, roughness=0.20) | group("trim/base_band")
+
+# ---------------------------------------------------------------- hex bolts (instanced)
+_bolt = (cyl(0.023, 0.018, segs=6, axis=y) | add(cyl(0.011, 0.005, segs=10, axis=y, at=(0, -0.011, 0)))) | mat("trim_zinc", color=(0.78, 0.77, 0.72), metallic=1.0, roughness=0.22)
+# front rail bolts (facing the player)
+inst(_bolt, at=[(sx * 0.085, -0.198, z) for sx in [-1, 1] for z in [1.300, 0.865, 0.430, -0.005, -0.440, -0.875, -1.310]], name="rail_bolt")
+# collar bolts (facing the player)
+inst(_bolt, at=[(x, -0.194, 1.458) for x in [-0.140, -0.047, 0.047, 0.140]], name="collar_bolt")
+# side bolts (on both x faces)
+inst(_bolt, at=[(0.182, -0.040, z) for z in [1.14, 0.54, -0.06, -0.66]], rot=[(0, 0, 90), (0, 0, 90), (0, 0, 90), (0, 0, 90)], name="side_bolt_r")
+inst(_bolt, at=[(-0.182, -0.040, z) for z in [1.14, 0.54, -0.06, -0.66]], rot=[(0, 0, -90), (0, 0, -90), (0, 0, -90), (0, 0, -90)], name="side_bolt_l")

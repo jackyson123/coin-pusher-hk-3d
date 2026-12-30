@@ -8,14 +8,19 @@ import {
   createMinibusSignTexture,
   createTramSideTexture,
 } from "./textures";
+import type { ModelBank } from "./models";
 
-/** Builds procedural 3D HK prize charms from shared geometries/materials. */
+/**
+ * Builds procedural 3D HK prize charms from shared geometries/materials.
+ * v2.1.0: 紅綠燈 / 小巴牌 / 招財底座 are upgraded with Sculta-authored `.glb` hard-surface
+ * models when the ModelBank has them; the procedural builders remain as graceful fallback.
+ */
 export interface PrizeKit {
   build(kind: PrizeId): THREE.Group;
   dispose(): void;
 }
 
-export function buildPrizeKit(): PrizeKit {
+export function buildPrizeKit(models?: ModelBank): PrizeKit {
   const textures = [
     createBunTexture(),
     createBagTexture(),
@@ -27,7 +32,7 @@ export function buildPrizeKit(): PrizeKit {
   const materials: THREE.Material[] = [];
   const geometries: THREE.BufferGeometry[] = [];
 
-  const mat = (m: THREE.Material) => {
+  const mat = <T extends THREE.Material>(m: T): T => {
     materials.push(m);
     return m;
   };
@@ -35,6 +40,7 @@ export function buildPrizeKit(): PrizeKit {
     geometries.push(g);
     return g;
   };
+  const GLB_SHADOW = { castShadow: true, receiveShadow: false } as const;
 
   const bunTex = textures[0];
   const bagTex = textures[1];
@@ -188,6 +194,12 @@ export function buildPrizeKit(): PrizeKit {
 
   function buildCat(): THREE.Group {
     const g = new THREE.Group();
+    // v2.1.0 Sculta 招財底座 (octagonal red-lacquer pedestal with gold band + inlay ring)
+    const pedestal = models?.spawn("lucky-cat-pedestal", GLB_SHADOW) ?? null;
+    if (pedestal) {
+      pedestal.position.set(0, -0.308, 0);
+      g.add(pedestal);
+    }
     const body = new THREE.Mesh(geo(new THREE.SphereGeometry(0.2, 22, 16)), whiteMat);
     body.scale.set(1, 1.12, 0.86);
     body.position.y = -0.11;
@@ -259,6 +271,37 @@ export function buildPrizeKit(): PrizeKit {
 
   function buildSign(): THREE.Group {
     const g = new THREE.Group();
+    const tpl = models?.spawn("minibus-sign", GLB_SHADOW) ?? null;
+    if (tpl) {
+      g.add(tpl);
+      // 小巴牌 face texture planes seated on the recessed backing (0.49 × 0.288 window)
+      const faceGeo = geo(new THREE.PlaneGeometry(0.49, 0.288));
+      const front = new THREE.Mesh(faceGeo, signFaceMat);
+      front.position.z = 0.0465;
+      g.add(front);
+      const back = new THREE.Mesh(faceGeo, signFaceMat);
+      back.position.z = -0.0465;
+      back.rotation.y = Math.PI;
+      g.add(back);
+      // pink neon tube seated in the bezel's milled ring channel (front + back)
+      const rimMat = mat(new THREE.MeshBasicMaterial({ color: new THREE.Color(2.3, 0.35, 1.3), toneMapped: false }));
+      const rimH = geo(new THREE.BoxGeometry(0.582, 0.022, 0.028));
+      const rimV = geo(new THREE.BoxGeometry(0.022, 0.022, 0.298));
+      for (const z of [0.062, -0.062]) {
+        for (const y of [-0.160, 0.160]) {
+          const bar = new THREE.Mesh(rimH, rimMat);
+          bar.position.set(0, y, z);
+          g.add(bar);
+        }
+        for (const x of [-0.305, 0.305]) {
+          const bar = new THREE.Mesh(rimV, rimMat);
+          bar.position.set(x, 0, z);
+          g.add(bar);
+        }
+      }
+      shadow(g);
+      return g;
+    }
     const boardGeo = geo(new THREE.BoxGeometry(0.64, 0.37, 0.1));
     const board = new THREE.Mesh(boardGeo, [signEdgeMat, signEdgeMat, signEdgeMat, signEdgeMat, signFaceMat, signFaceMat]);
     g.add(board);
@@ -360,6 +403,25 @@ export function buildPrizeKit(): PrizeKit {
   /* ---------------- 港式紅綠燈 HK Traffic Light ---------------- */
   function buildLight(): THREE.Group {
     const g = new THREE.Group();
+    const tpl = models?.spawn("traffic-light", GLB_SHADOW) ?? null;
+    if (tpl) {
+      g.add(tpl);
+      // HDR emissive lenses seated inside the Sculta bezel rings (front ring face at z = 0.126)
+      const lensGeo2 = geo(new THREE.CylinderGeometry(0.056, 0.056, 0.014, 22));
+      const glbLenses: Array<[number, THREE.Material]> = [
+        [0.17, lightRedMat],
+        [0.0, lightAmberMat],
+        [-0.17, lightGreenMat],
+      ];
+      for (const [y, m] of glbLenses) {
+        const lens = new THREE.Mesh(lensGeo2, m);
+        lens.rotation.x = Math.PI / 2;
+        lens.position.set(0, y, 0.113);
+        g.add(lens);
+      }
+      shadow(g);
+      return g;
+    }
     // yellow-bordered black housing
     const frame = new THREE.Mesh(geo(new THREE.BoxGeometry(0.21, 0.56, 0.145)), lightTrimMat);
     g.add(frame);

@@ -2,6 +2,7 @@
 
 > 港式霓虹機舖嘅 3D 物理推銀機：瞄準移動中嘅 **FEVER 光圈**投幣，推郁成山港幣同 **10 款香港精品**（菠蘿油、魚蛋串、紅白藍膠袋、凍奶茶、招財貓、霓虹小巴牌、酥皮蛋撻、叉燒煎蛋飯、港式紅綠燈、叮叮電車模型），儲滿 Fever 開 **20 金幣雨＋側牆升起＋雙倍分數**！
 > **v2.0.0 大升級**：🎰 **轉轉幸運輪＋$50 巨型金磚**、🪙 **特殊功能幣切換**（重磅大金幣／三連發散射／超級巨幣）、⚡ **Cascade ×2–×5 連擊**、🎯 **即場任務**、👑 **機舖稱號**（旺角新手 → 旺角機皇）！
+> **v2.1.0 畫質升級**：🔩 **Sculta v0.6.0 硬表面 `.glb` 模型**（投幣槽、金屬推板、$50 金磚、機殼霓虹燈柱、港式紅綠燈殼、霓虹小巴牌框、招財底座，共 7 件）經 `GLTFLoader` 接入，玩法／物理 100% 不變，載入失敗自動退回程序化模型。
 > A neon Mong Kok arcade coin pusher built with Next.js 15, Three.js, cannon-es physics and Web Audio — instant play, zero install.
 
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-black?logo=nextdotjs)](https://nextjs.org/)
@@ -14,12 +15,41 @@
 
 - **Live**：https://coin-pusher-hk-3d.vercel.app
 - **GitHub**：https://github.com/jackyson123/coin-pusher-hk-3d
-- **版本**：v2.0.0
+- **版本**：v2.1.0
 - **語言**：繁體中文（廣東話）介面
 
 ![桌面遊玩畫面](docs/screenshots/desktop-play.png)
 
 ---
+
+## 🔩 v2.1.0 畫質升級 — Sculta 硬表面 `.glb` 模型
+
+v2.1.0 係**純畫質與 `.glb` 資產升級**：所有 v2.0.0 玩法、`cannon-es` 碰撞體積、座標、`localStorage` key（`coin-pusher-hk-3d:v1`）、中文左上角標題列完全保留。7 件模型全部用 **Sculta v0.6.0** 參數化建模（`.sculta` 源碼喺 `assets/sculta/`，可再改再出），匯出 `/public/models/*.glb` 由 `GLTFLoader` 載入。
+
+| 模型（`.glb`） | 取代／接入位置 | 大小 | Sculta 硬表面細節 |
+| --- | --- | --- | --- |
+| `coin-chute.glb` **投幣槽／滑道組件** | 機頂投幣槽（取代原本方塊 `hopper`，`(0, 2.86, 0)`） | 103 KB | 拉絲不鏽鋼頂板（機加工拉絲凹槽）＋中央投幣長槽＋兩條鍍鉻導軌、陽極石墨殼、倒角邊框、14 粒六角螺絲、兩側散熱百葉窿、鍍鉻出幣唇＋斜擋板、六角端蓋 |
+| `pusher-bar.glb` **金屬推板／前護欄** | 推銀活塞前板（精準對齊 `cannon-es` 碰撞盒 `6.64×0.30×0.45`、原點喺活塞組） | 61 KB | 楔形倒角推面、拉絲不鏽鋼承幣頂板（散熱條紋凹槽）、黃銅雙色飾條＋11 粒六角鉚釘、鍍鉻滑動底欄、百葉散熱條、六角端蓋 |
+| `gold-bullion.glb` **$50 巨型金磚** | 幸運輪 $50 金磚（對齊碰撞盒 half `[0.34, 0.13, 0.19]`） | 31 KB | 經典梯形倒角金條 `loft`（裙邊→肩→圓角頂）＋頂面銑凹框（放 `$50 GOLD` 鋼印）、裙邊銑槽、角位圓形印記＋成色鋼印，高光澤 PBR 金 |
+| `cabinet-trim.glb` **機殼邊柱／霓虹燈柱** ×2 | 左右前立柱（`(±4.2, 1.35, 2.96)`） | 73 KB | 復古街機倒角鋁柱：石墨陽極主柱、前面中央霓虹燈槽（原有粉／青燈管直接嵌入）、兩條拉絲鋁導軌＋14 粒螺絲、黃銅頸圈、鍍鉻頂蓋、鋁底座＋黃銅腰線、側面通風百葉＋側螺絲 |
+| `traffic-light.glb` **港式紅綠燈殼** | 獎品 `light`（取代原本方塊燈箱） | 80 KB | 黃色電木背板（香港黃框）＋黑色琺瑯前殼、3 個鏡片座（倒角圓環）＋3 個弧面遮光罩、頂部吊耳（穿孔）、鍍鋅燈柱套、6 粒角螺絲 |
+| `minibus-sign.glb` **霓虹小巴牌框** | 獎品 `sign`（取代原本方塊牌） | 105 KB | 圓角陽極深藍邊框、前後銑霓虹燈槽（粉紅燈管嵌入）、0.49×0.288 凹窗（原 512×300 小巴牌貼圖不變形）、黃銅吊耳、底座＋黃銅腰線＋螺栓 |
+| `lucky-cat-pedestal.glb` **招財底座** | 獎品 `cat`（招財貓腳下） | 24 KB | 八角紅漆底座＋倒角、黃銅腰帶、頂面黃銅嵌環＋投幣槽、4 隻金腳、前面金漆牌 |
+
+**Sculta 驗收（每件 `.sculta` 都用同一指令跑過）**
+```bash
+sculta eval --strict --critique --profile visual --scene \
+  --render assets/sculta/previews/<model>.png --view quad --size 1024 \
+  --out public/models/<model>.glb assets/sculta/<model>.sculta
+```
+全部 parts 都係 **`WT=ok NM=0 B=0`**、`--critique --profile visual` **0 個 WARN**；7 個 `.glb` 合共 **493 KB**（24–105 KB 一件），唔會拖慢手機載入。四視圖預覽見下面「Sculta 模型四視圖」。
+
+**Three.js 接入（`src/lib/scene/models.ts`）**
+- `ModelBank`（`GLTFLoader`）一次過 preload 7 個 `/models/*.glb`，載入完成先 swap in：機櫃嘅投幣槽／推板／燈柱用 slot group 先顯示程序化 fallback，收到 template 即場換入；獎品（紅綠燈／小巴牌／招財底座）同飛行中嘅金磚會由 `rebuildPrizeKind()`／`rebuildBullionMeshes()` 重建 mesh。
+- **失敗有後備**：任何 `.glb` 404／壞檔只會 `console.warn`，原本程序化模型照留、唔會黑屏（E2E 有專門 test 攔截全部 `.glb` 驗證）。
+- **方向**：Sculta 係 Z-up，匯出 glTF 自動轉 Y-up（`[x, z, -y]`）；每件模型原點／座標寫明喺 `.sculta` 頂部註解（例如 `gold-bullion.glb` 高 0.266、放喺碰撞盒中心 y −0.133）。全部用截圖肉眼對過方向、貼合度。
+- **金屬質感**：匯入後 `polishMaterial()` 按材質名調 `envMapIntensity`／`metalness`／`roughness`／`emissive`（金／黃銅微自發光＋較低 metalness 令金磚喺霓虹燈下夠閃、鍍鉻 / 不鏽鋼高反射），配現有 PMREM 霓虹環境貼圖。
+- `window.__coinPusher.snapshot().diagnostics.models` 會報 `{ loaded, failed, pending, total }`；另加 QA hook `spawnPrize(kind, x, z, y?)`、`spawnBullion(x?, z?, y?)` 方便截圖／測試。
 
 ## 🇭🇰 中文介紹
 
@@ -103,7 +133,7 @@
 | 🚦 **港式紅綠燈** | HK Traffic Light | 1,000 | +9 | 黃黑燈箱，紅黃綠三燈 |
 | 🚋 **叮叮電車模型** | HK Double-Decker Tram | 1,800 | +14 | 綠色雙層電車，叮叮過海 |
 
-每款精品都係**程序化 Three.js 3D 模型**（唔使下載任何 model）：菠蘿油有脆皮格紋＋牛油片、魚蛋串四粒魚蛋＋咖喱醬、紅白藍袋織紋＋挽手、凍奶茶透明杯＋飲管＋招牌、招財貓眼耳鼻、鬍鬚紋、紅頸圈金鈴、舉手同金幣、霓虹小巴牌有「旺角 / 荃灣」布牌同霓虹邊；v2 新增**酥皮蛋撻**（花邊酥皮＋焦糖蛋漿貼圖）、**叉燒煎蛋飯**（雞公碗＋蛋黃＋5 片叉燒＋蔥花）、**港式紅綠燈**（黃黑燈箱＋紅黃綠三塊發光鏡片＋燈罩）、**叮叮電車模型**（綠色雙層車身＋車窗／「叮叮 · 跑馬地」布牌貼圖＋弧形車頂＋4 個車輪＋集電弓）。
+每款精品都係**程序化 Three.js 3D 模型**（v2.1.0 起 紅綠燈殼／霓虹小巴牌框／招財底座 由 Sculta `.glb` 升級，載入失敗退回程序化版本）：菠蘿油有脆皮格紋＋牛油片、魚蛋串四粒魚蛋＋咖喱醬、紅白藍袋織紋＋挽手、凍奶茶透明杯＋飲管＋招牌、招財貓眼耳鼻、鬍鬚紋、紅頸圈金鈴、舉手同金幣、霓虹小巴牌有「旺角 / 荃灣」布牌同霓虹邊；v2 新增**酥皮蛋撻**（花邊酥皮＋焦糖蛋漿貼圖）、**叉燒煎蛋飯**（雞公碗＋蛋黃＋5 片叉燒＋蔥花）、**港式紅綠燈**（黃黑燈箱＋紅黃綠三塊發光鏡片＋燈罩）、**叮叮電車模型**（綠色雙層車身＋車窗／「叮叮 · 跑馬地」布牌貼圖＋弧形車頂＋4 個車輪＋集電弓）；v2.1.0 **港式紅綠燈殼**（黃色電木背板＋黑琺瑯殼＋3 鏡片座＋3 遮光罩＋吊耳）、**霓虹小巴牌框**（深藍倒角框＋霓虹燈槽＋黃銅吊耳）同 **招財底座**（八角紅漆＋黃銅腰帶／嵌環）改用 Sculta `.glb`。
 
 ### 香港硬幣（4 種面值）
 | 面值 | 金屬 | 直徑 | 隨機出現率 |
@@ -137,6 +167,7 @@
 - **霓虹機舖場景**：粉紅／青藍霓虹燈管（HDR emissive ×2.4，只令燈管發光唔會全畫面一撻光）、鍍鉻機框、玻璃側板、拉絲金屬地台、後方「旺角機舖／遊戲機中心／金魚雀館／麻雀館」霓虹招牌、8 部有像素遊戲畫面嘅街機、天花霓虹燈條同 110 粒 bokeh 光點。
 - **自訂霓虹環境貼圖**：用 `PMREMGenerator` 由一個粉／青／金／暖白發光面板場景生成環境貼圖，令金銀硬幣同鍍鉻有真霓虹反光。
 - **Post-processing**：`EffectComposer` → `RenderPass` → `UnrealBloomPass`（細半徑、高 threshold）→ `OutputPass`（ACES Filmic）→ 自訂 Color Grade pass（飽和、S-curve、暗角、Fever 分色／邊緣霓虹、閃白、微粒）。
+- **v2.1.0 Sculta `.glb`**：投幣槽、推板、金磚、機殼燈柱、紅綠燈殼、小巴牌框、招財底座（見上面「Sculta 硬表面 `.glb` 模型」表）；材質經 `polishMaterial()` 調校反光。
 - **v2 新 3D 物件**：霓虹扭蛋波（上粉下青發光半球＋金腰帶＋發光核心）、$50 巨型金磚（金屬金磚＋`$50 GOLD` 鋼印貼圖）、金色 JACKPOT 感應閘（雙 torus＋光暈＋「JACKPOT」字＋4 粒金珠，冷卻／Fever 時變暗）、放大版重磅／巨型硬幣。
 - **v2 HUD**：左上 panel 加稱號 chip＋進度條；下面任務 pill（進度條＋獎勵）；再下面超級推力倒數 chip；中場 Cascade 連擊徽章（×N CASCADE＋倒數條）；底部 4 格特殊功能幣切換（冷卻環 conic-gradient＋剩秒）；幸運輪 overlay（CSS conic-gradient 4 色輪盤＋指針＋轉動 transition 1.5s＋結果橫幅，`pointer-events:none` 唔阻操作，開緊嗰陣會收起中間 Cascade 徽章）。
 - **手機優化**：直向機位遠啲，Fever 點光（disco point lights）同 bloom 按比例收細，避免金屬地台反光爆白；螢幕頂 FEVER 橫幅移到 panel 同任務 pill 下面唔會遮住。
@@ -168,9 +199,12 @@ src/
   lib/game/            純邏輯（Vitest 直接測）：constants.ts、catalog.ts、scoring.ts、physicsMath.ts、rng.ts、storage.ts、types.ts、
                        lucky.ts（幸運輪獎項／權重／輪盤角度）、specialCoins.ts（功能幣定義／冷卻）、cascade.ts（連擊）、missions.ts（任務）、ranks.ts（稱號）
   lib/scene/           Three.js：engine.ts（世界／物理／主循環）、cabinet.ts（機櫃＋霓虹＋街機房）、prizes.ts（10 款精品模型）、bonus.ts（扭蛋／金磚／JACKPOT 閘）、
+                       models.ts（v2.1.0 ModelBank：GLTFLoader 載入／clone／polishMaterial／whenReady）、modelCatalog.ts（7 個 Sculta .glb manifest，three-free 方便 Vitest 測）、
                        materials.ts、textures.ts（全部 canvas 程序化貼圖）、post.ts（bloom＋grade）、audio.ts（Web Audio 合成）
-e2e/                   Playwright：boot / gameplay / fever / gallery / layout / v2（3 個 viewport project）
-tests/                 Vitest：scoring / physicsMath / catalog+storage / lucky / specialCoins / cascade / missions / ranks
+assets/sculta/         v2.1.0 Sculta 源碼（*.sculta）＋ quad 預覽（previews/*.png）
+public/models/         v2.1.0 Sculta 匯出嘅 7 個 .glb（493 KB 合共）
+e2e/                   Playwright：boot / gameplay / fever / gallery / layout / v2 / models（3 個 viewport project）
+tests/                 Vitest：scoring / physicsMath / catalog+storage / lucky / specialCoins / cascade / missions / ranks / models
 scripts/               shoot.mjs（docs 截圖）、shoot-live.mjs（上線後 live 驗證＋交付截圖）
 ```
 
@@ -181,21 +215,32 @@ npm run dev            # http://localhost:3000
 npm run build && npm run start
 npm run typecheck      # tsc --noEmit
 npm run lint           # eslint
-npm test               # vitest（75 tests / 8 files）
-npm run test:e2e       # playwright（23 tests × desktop / tablet / mobile = 69）
+npm test               # vitest（79 tests / 9 files）
+npm run test:e2e       # playwright（25 tests × desktop / tablet / mobile；fallback test 只喺 desktop 跑 → 73 passed + 2 skipped）
 node scripts/shoot.mjs # 截圖（docs/screenshots + downloads）
+```
+
+### 重新生成 Sculta `.glb`（可選）
+```bash
+# 需要 Sculta v0.6.0 CLI（sculta eval --strict --critique --profile visual --scene --render ... --out ...）
+for m in coin-chute pusher-bar gold-bullion cabinet-trim traffic-light minibus-sign lucky-cat-pedestal; do
+  sculta eval --strict --critique --profile visual --scene \
+    --render assets/sculta/previews/$m.png --view quad --size 1024 \
+    --out public/models/$m.glb assets/sculta/$m.sculta
+done
 ```
 網址參數 `?quality=low` 會用輕量模式（DPR 1、無 shadow、較細 bloom 解像度），方便低階機同自動化測試；預設係 high。`?lucky=bullion|rain|superPush|fever50` 可以固定幸運輪結果（截圖／QA 用）。
 
 ## ✅ 測試
-- **Vitest：75 passed（8 檔）** — `tests/scoring.test.ts`（計分、Fever 狀態機、震機／TILT）、`tests/physicsMath.test.ts`（活塞曲線、Fever 光圈、JACKPOT 閘位置／命中、加權抽硬幣、初始硬幣堆）、`tests/catalog.storage.test.ts`（10 款精品目錄、存檔清洗＋新版欄位／稱號推導）、`tests/lucky.test.ts`（幸運輪四獎權重分佈、輪盤角度一定停中獎格、獎勵數字）、`tests/specialCoins.test.ts`（4 種功能幣、花費／冷卻、散射偏移、放大碰撞盒）、`tests/cascade.test.ts`（×1→×5、2.2 秒窗過期重設、上限 15、加乘計分）、`tests/missions.test.ts`（任務進度／完成／獎勵／輪替）、`tests/ranks.test.ts`（五級稱號門檻／進度）。
-- **Playwright E2E：23 tests × 3 viewports（1440×900 / 980×1400 / 390×844 = 69）** — 原有驗證（中文標題喺左上角、canvas、HUD 同步、零 console/page error、冇 overflow、撳畫面投幣、拖動瞄準、自動投幣、推堆派彩、震機冷卻＋TILT、補幣、靜音、Fever、獎品館／重置／重載保存）＋ **v2 新驗證**：
+- **Vitest：79 passed（9 檔）** — `tests/scoring.test.ts`（計分、Fever 狀態機、震機／TILT）、`tests/physicsMath.test.ts`（活塞曲線、Fever 光圈、JACKPOT 閘位置／命中、加權抽硬幣、初始硬幣堆）、`tests/catalog.storage.test.ts`（10 款精品目錄、存檔清洗＋新版欄位／稱號推導）、`tests/lucky.test.ts`（幸運輪四獎權重分佈、輪盤角度一定停中獎格、獎勵數字）、`tests/specialCoins.test.ts`（4 種功能幣、花費／冷卻、散射偏移、放大碰撞盒）、`tests/cascade.test.ts`（×1→×5、2.2 秒窗過期重設、上限 15、加乘計分）、`tests/missions.test.ts`（任務進度／完成／獎勵／輪替）、`tests/ranks.test.ts`（五級稱號門檻／進度）、**`tests/models.test.ts`（v2.1.0：7 個 Sculta `.glb` manifest、`.sculta` 源碼、glTF 2.0 標頭／POSITION+NORMAL／金屬 PBR 材質、單檔 < 140 KB）**。
+- **Playwright E2E：25 tests × 3 viewports（1440×900 / 980×1400 / 390×844）＝ 73 passed + 2 skipped**（v2.1.0 fallback test 只喺 desktop 跑） — 原有驗證（中文標題喺左上角、canvas、HUD 同步、零 console/page error、冇 overflow、撳畫面投幣、拖動瞄準、自動投幣、推堆派彩、震機冷卻＋TILT、補幣、靜音、Fever、獎品館／重置／重載保存）＋ **v2 新驗證**：
   - 功能幣切換：重磅（$5、3 倍重、6 秒冷卻、冷卻中自動 fallback 普通幣）、三連發（扣 3 幣、跌 3 粒、5 秒冷卻）、巨幣（$10、10 秒冷卻、衝擊波 `megaImpacts ≥ 1`）、冷卻倒數完可再用；
   - Cascade：連續推落金幣 → `best ≥ 3`、`lastWin.mult ≥ 2`、`cascade-badge` 出 `show`＋`×N CASCADE`、2.2 秒後歸零；
   - 任務：入 2 次 Fever 光圈完成「射入 2 次 Fever 光圈」→ +10 金幣、`missionsDone 1`、轉去「達成 ×3 Cascade」、toast 顯示「任務完成」；
   - 幸運輪：推扭蛋落出口 → overlay 出 `lucky-overlay`／`lucky-wheel` → 1.5 秒後 `lucky-result` 顯示中獎名 → 2.6 秒補新扭蛋；四個獎逐一驗（Fever +50%、超級推力 8 秒＋chip 顯示、金幣雨 +15、金磚推落出口 +50 金幣 +5,000 分）；
   - 10 款精品＋稱號：獎品館 10 張卡（含酥皮蛋撻／叉燒煎蛋飯／港式紅綠燈／叮叮電車模型）、`已收藏 x / 10 款`、稱號由 `totalWon` 推導（80 → 推銀神手）、`localStorage` 存 `rankIndex`／新收藏、重載保留、贏幣過門檻即升「機舖熟客」＋toast；
   - v2 HUD layout：任務 pill／稱號 chip／功能幣切換／Cascade 徽章／幸運輪 overlay 全部唔出界、唔疊住自動／震機掣、功能幣掣 ≥ 38px。
+  - **v2.1.0 Sculta 模型（`e2e/models.spec.ts`）**：7 個 `/models/*.glb` 全部 HTTP 200（binary glTF）、`diagnostics.models.loaded` 7/7、`failed`／`pending` 空、swap 後 draw calls／triangles 照常、0 console／page error；**fallback test** 攔截全部 `.glb` → `failed` 7/7、遊戲照 boot、照投幣推進、唔黑屏、0 pageerror。
 - **Playwright 會用 `window.__coinPusher.advance(seconds)` 確定性推進物理**（唔靠軟件 GPU frame rate），所以測試喺 SwiftShader 上一樣穩定。
 - **Production build**、`tsc --noEmit`、`eslint .` 全部通過。
 - **Live 驗證**：`scripts/shoot-live.mjs` 對 https://coin-pusher-hk-3d.vercel.app 驗 HTTP 200、標題、canvas draw calls、v2 功能（功能幣／巨幣衝擊波／幸運輪金磚／Fever／10 款獎品館）、零錯誤，並影低交付截圖。
@@ -204,10 +249,14 @@ node scripts/shoot.mjs # 截圖（docs/screenshots + downloads）
 | 桌面（1440×900） | 手機（390×844） |
 | --- | --- |
 | ![desktop](docs/screenshots/desktop-play.png) | ![mobile](docs/screenshots/mobile-play.png) |
+| ![models](docs/screenshots/desktop-models.png) **v2.1.0 Sculta 模型**：金磚／紅綠燈殼／小巴牌框／招財底座 | ![models](docs/screenshots/mobile-models.png) |
 | ![action](docs/screenshots/desktop-action.png) | ![action](docs/screenshots/mobile-action.png) |
 | ![lucky](docs/screenshots/desktop-lucky.png) | ![lucky](docs/screenshots/mobile-lucky.png) |
 | ![fever](docs/screenshots/desktop-fever.png) | ![fever](docs/screenshots/mobile-fever.png) |
 | ![gallery](docs/screenshots/desktop-gallery.png) | ![gallery](docs/screenshots/mobile-gallery.png) |
+
+### 🔩 Sculta 模型四視圖（v2.1.0）
+![Sculta 7 件硬表面模型四視圖](docs/screenshots/sculta-assets.png)
 
 ## 📄 授權
 MIT © 2026 Jacky

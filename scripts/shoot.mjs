@@ -1,5 +1,5 @@
 /**
- * README / delivery screenshots for 旺角推銀機王 3D (v2.0.0).
+ * README / delivery screenshots for 旺角推銀機王 3D (v2.1.0 Sculta hard-surface .glb upgrade).
  *
  *   node scripts/shoot.mjs                               (boots `next start` on port 3432, then shoots)
  *   BASE=https://coin-pusher-hk-3d.vercel.app node scripts/shoot.mjs   (shoot the live site)
@@ -79,13 +79,32 @@ for (const t of TARGETS) {
   const res = await page.goto(`${BASE}/?quality=high`, { waitUntil: "domcontentloaded", timeout: 90_000 });
   const status = res ? res.status() : 0;
   await page.waitForFunction(() => Boolean(window.__coinPusher?.ready), null, { timeout: 120_000 });
+  await page.waitForFunction(() => window.__coinPusher.snapshot().diagnostics.models.loaded.length >= 7, null, { timeout: 45_000 }).catch(() => {
+    console.log(`[${t.name}] WARN: Sculta models not all loaded`);
+  });
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => window.__coinPusher.advance(1.2));
   await page.waitForTimeout(1400);
 
-  // 1) fresh machine: pile, three prizes, neon gachapon capsule, JACKPOT gate
+  // 1) fresh machine: pile, three prizes, neon gachapon capsule, JACKPOT gate, Sculta chute/trim/pusher/pedestal
   const playPath = `${OUT}/${t.name}-play.png`;
   await shot(page, playPath);
+
+  // 1b) v2.1.0 Sculta models showcase: 港式紅綠燈殼 + 霓虹小巴牌框 + $50 巨型金磚 (all .glb) on the bed
+  const modelsShot = await page.evaluate(() => {
+    const api = window.__coinPusher;
+    api.spawnPrize("light", -1.75, 1.35, 0.36);
+    api.spawnPrize("sign", 0.25, 1.5, 0.27);
+    api.advance(0.45);
+    api.spawnBullion(1.15, 1.7, 0.45);
+    api.advance(0.55);
+    const s = api.snapshot();
+    return { prizes: s.prizeField, bullions: s.lucky.bullions, models: s.diagnostics.models.loaded };
+  });
+  await page.waitForTimeout(900);
+  const modelsPath = `${OUT}/${t.name}-models.png`;
+  await shot(page, modelsPath);
+  console.log(`[${t.name}] models showcase`, JSON.stringify(modelsShot).slice(0, 220));
 
   // 2) action: drop a spread of coins, then special coins (heavy + mega + spread) and let the pile push.
   //    Drops pick an x that avoids the moving FEVER ring and JACKPOT gate so the frame stays clean
@@ -193,8 +212,8 @@ if (!LIVE) {
     copyFileSync(`${OUT}/mobile-play.png`, "/workspace/downloads/coin-pusher-hk-3d-mobile.png");
     copyFileSync(`${OUT}/tablet-play.png`, "/workspace/downloads/coin-pusher-hk-3d-tablet.png");
     copyFileSync(`${OUT}/desktop-fever.png`, "/workspace/downloads/coin-pusher-hk-3d-fever.png");
-    copyFileSync(`${OUT}/desktop-action.png`, "/workspace/downloads/coin-pusher-hk-3d-v2-desktop.png");
-    copyFileSync(`${OUT}/mobile-action.png`, "/workspace/downloads/coin-pusher-hk-3d-v2-mobile.png");
+    copyFileSync(`${OUT}/desktop-models.png`, "/workspace/downloads/coin-pusher-hk-3d-v21-desktop.png");
+    copyFileSync(`${OUT}/mobile-models.png`, "/workspace/downloads/coin-pusher-hk-3d-v21-mobile.png");
     console.log("copied delivery screenshots to /workspace/downloads/coin-pusher-hk-3d-*.png");
   } catch (err) {
     console.log("copy failed", String(err));

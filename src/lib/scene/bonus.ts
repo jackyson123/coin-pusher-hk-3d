@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import { JACKPOT } from "@/lib/game/constants";
+import type { ModelBank } from "./models";
 import { createLabelTexture } from "./textures";
 
 /**
  * v2.0.0 bonus props: 霓虹扭蛋波 (Neon Gachapon Capsule), $50 巨型金磚 (Giant Gold
  * Bullion) and the moving JACKPOT 感應閘 (JACKPOT gate) that spins the Lucky Wheel.
+ * v2.1.0: the bullion is the Sculta-authored `gold-bullion.glb` (trapezoid gold bar with a
+ * milled top pocket) with the original box bullion kept as a graceful fallback.
  * All geoms/materials/textures are shared and disposed through BonusKit.dispose().
  */
 export interface BonusKit {
@@ -17,7 +20,7 @@ export interface BonusKit {
   dispose(): void;
 }
 
-export function buildBonusKit(): BonusKit {
+export function buildBonusKit(models?: ModelBank): BonusKit {
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
@@ -79,6 +82,11 @@ export function buildBonusKit(): BonusKit {
   const bullionBaseGeo = geo(new THREE.BoxGeometry(0.68, 0.2, 0.38));
   const bullionTopGeo = geo(new THREE.BoxGeometry(0.54, 0.07, 0.27));
   const bullionLabelGeo = geo(new THREE.PlaneGeometry(0.44, 0.125));
+  // stamp fits the milled top pocket of the Sculta bullion (0.44 × 0.116 m recess)
+  const bullionStampGeo = geo(new THREE.PlaneGeometry(0.42, 0.116));
+  /** gold-bullion.glb is authored 0..0.266 m tall — shift so it is centred on the collider origin. */
+  const BULLION_GLB_OFFSET_Y = -0.133;
+  const BULLION_STAMP_Y = 0.112;
 
   /* ---------------- JACKPOT gate ---------------- */
   const gate = new THREE.Group();
@@ -150,6 +158,17 @@ export function buildBonusKit(): BonusKit {
     buildBullion() {
       const g = new THREE.Group();
       g.name = "bullion";
+      const tpl = models ? models.spawn("gold-bullion", { castShadow: true, receiveShadow: false }) : null;
+      if (tpl) {
+        tpl.position.y = BULLION_GLB_OFFSET_Y;
+        g.add(tpl);
+        const label = new THREE.Mesh(bullionStampGeo, goldLabelMat);
+        label.rotation.x = -Math.PI / 2;
+        label.position.set(0, BULLION_STAMP_Y, 0);
+        g.add(label);
+        return g;
+      }
+      // graceful fallback: original two-tier box bullion while the GLB loads / if it fails
       const base = new THREE.Mesh(bullionBaseGeo, goldDarkMat);
       g.add(base);
       const top = new THREE.Mesh(bullionTopGeo, goldMat);

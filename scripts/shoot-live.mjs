@@ -1,15 +1,16 @@
 /**
- * Live verification + delivery screenshots for 旺角推銀機王 3D v2.0.0.
+ * Live verification + delivery screenshots for 旺角推銀機王 3D v2.1.0 (Sculta .glb hard-surface upgrade).
  *
  *   BASE=https://coin-pusher-hk-3d.vercel.app node scripts/shoot-live.mjs
  *
  * Verifies HTTP 200, the Chinese top-left brand, a live rendering canvas, zero console/page
- * errors, the v2.0.0 features (special coins + mega impact, Lucky Wheel overlay, $50 bullion,
- * Cascade combo, Arcade Mission, 10-item gallery + arcade rank) and real gameplay
- * (drop -> payout -> fever) on desktop 1440x900 and mobile 390x844, then saves:
- *   /workspace/downloads/coin-pusher-hk-3d-v2-desktop.png
- *   /workspace/downloads/coin-pusher-hk-3d-v2-mobile.png
- *   docs/screenshots/{desktop,mobile}-live-{action,lucky,fever,gallery}.png
+ * errors, all 7 Sculta /models/*.glb served HTTP 200 and loaded (diagnostics.models), the v2.0.0
+ * features (special coins + mega impact, Lucky Wheel overlay, $50 bullion, Cascade combo, Arcade
+ * Mission, 10-item gallery + arcade rank) and real gameplay (drop -> payout -> fever) on desktop
+ * 1440x900 and mobile 390x844, then saves:
+ *   /workspace/downloads/coin-pusher-hk-3d-v21-desktop.png
+ *   /workspace/downloads/coin-pusher-hk-3d-v21-mobile.png
+ *   docs/screenshots/{desktop,mobile}-live-{action,models,lucky,fever,gallery}.png
  */
 import { chromium } from "@playwright/test";
 import { mkdirSync } from "node:fs";
@@ -68,12 +69,16 @@ for (const v of VIEWS) {
   const res = await page.goto(`${BASE}/?quality=high&live=${Date.now()}`, { waitUntil: "domcontentloaded", timeout: 90_000 });
   const status = res ? res.status() : 0;
   await page.waitForFunction(() => Boolean(window.__coinPusher?.ready), null, { timeout: 120_000 });
+  await page
+    .waitForFunction(() => window.__coinPusher.snapshot().diagnostics.models.loaded.length >= 7, null, { timeout: 45_000 })
+    .catch(() => console.log(`[${v.name}] WARN: Sculta models not all loaded in time`));
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => window.__coinPusher.advance(1.0));
   await page.waitForTimeout(1500);
 
   const brand = (await page.getByTestId("brand-cn").textContent()) ?? "";
   const initial = await page.evaluate(() => window.__coinPusher.snapshot());
+  const modelsInfo = initial.diagnostics.models;
   const overflow = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
 
   // 1) gameplay: spread drops -> payout, then special coins (heavy / spread / mega)
@@ -124,8 +129,22 @@ for (const v of VIEWS) {
   await page.waitForTimeout(1300);
   // the live v2 delivery screenshot (action frame: special coins + HUD v2)
   let shotsOk = true;
-  shotsOk = (await shot(page, `${OUT}/coin-pusher-hk-3d-v2-${v.name}.png`)) && shotsOk;
   shotsOk = (await shot(page, `docs/screenshots/${v.name}-live-action.png`)) && shotsOk;
+
+  // 1b) v2.1.0 Sculta .glb showcase on the live site: 紅綠燈殼 + 小巴牌框 + $50 金磚
+  const showcase = await page.evaluate(() => {
+    const api = window.__coinPusher;
+    api.spawnPrize("light", -1.75, 1.35, 0.36);
+    api.spawnPrize("sign", 0.25, 1.5, 0.27);
+    api.advance(0.45);
+    api.spawnBullion(1.15, 1.7, 0.45);
+    api.advance(0.55);
+    const s = api.snapshot();
+    return { prizes: s.prizeField, bullions: s.lucky.bullions, models: s.diagnostics.models };
+  });
+  await page.waitForTimeout(900);
+  shotsOk = (await shot(page, `${OUT}/coin-pusher-hk-3d-v21-${v.name}.png`)) && shotsOk;
+  shotsOk = (await shot(page, `docs/screenshots/${v.name}-live-models.png`)) && shotsOk;
 
   // 2) Lucky Wheel overlay: force the $50 gold bullion for a photogenic frame, wait for the result
   const lucky = await page.evaluate(() => {
@@ -218,6 +237,13 @@ for (const v of VIEWS) {
     initial.diagnostics.triangles > 20000 &&
     initial.diagnostics.post &&
     !initial.diagnostics.contextLost &&
+    modelsInfo.total === 7 &&
+    modelsInfo.loaded.length === 7 &&
+    modelsInfo.failed.length === 0 &&
+    showcase.models.loaded.length === 7 &&
+    showcase.prizes.includes("light") &&
+    showcase.prizes.includes("sign") &&
+    showcase.bullions >= 1 &&
     overflow.sw <= overflow.cw &&
     play.dropped === 13 &&
     play.modeDrops.heavy === 1 &&
@@ -242,7 +268,7 @@ for (const v of VIEWS) {
     badRequests.length === 0;
   if (!ok) failed = true;
   console.log(
-    `[${v.name}] ${ok ? "PASS" : "FAIL"} http=${status} brand="${brand}" calls=${initial.diagnostics.calls} tris=${initial.diagnostics.triangles} play=${JSON.stringify(play)} lucky=${JSON.stringify(lucky)} fever=${JSON.stringify(fever)} gallery=${JSON.stringify(gallery)} rank=${finalSnap.rank.name} cascadeBest=${finalSnap.cascade.best} errors=${errors.length} bad=${badRequests.length} vp=${initial.diagnostics.width}x${initial.diagnostics.height}`,
+    `[${v.name}] ${ok ? "PASS" : "FAIL"} http=${status} brand="${brand}" calls=${initial.diagnostics.calls} tris=${initial.diagnostics.triangles} models=${modelsInfo.loaded.length}/${modelsInfo.total} play=${JSON.stringify(play)} showcase=${JSON.stringify(showcase).slice(0, 200)} lucky=${JSON.stringify(lucky)} fever=${JSON.stringify(fever)} gallery=${JSON.stringify(gallery)} rank=${finalSnap.rank.name} cascadeBest=${finalSnap.cascade.best} errors=${errors.length} bad=${badRequests.length} vp=${initial.diagnostics.width}x${initial.diagnostics.height}`,
   );
   if (errors.length) console.log("errors:", errors.slice(0, 4));
   if (badRequests.length) console.log("bad requests:", badRequests.slice(0, 4));

@@ -96,6 +96,8 @@ export interface EngineSnapshot {
     bodies: number;
     flash: number;
     exposure: number;
+    /** v2.1.0 Sculta .glb assets: loaded / failed / pending ids (procedural fallbacks stay if any fail). */
+    models: { loaded: string[]; failed: string[]; pending: string[]; total: number };
   };
   pools: {
     coinsActive: number;

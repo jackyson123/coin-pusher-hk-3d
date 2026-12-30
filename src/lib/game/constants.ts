@@ -168,4 +168,4 @@ export function coinColliderHalf(type: CoinTypeDef): [number, number, number] {
 export const STORAGE_KEY = "coin-pusher-hk-3d:v1";
 
 /** Game version shown in docs / README. */
-export const GAME_VERSION = "2.0.0";
+export const GAME_VERSION = "2.1.0";

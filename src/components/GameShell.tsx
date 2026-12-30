@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { EngineSnapshot, GameEvent } from "@/lib/game/types";
+import type { PrizeId } from "@/lib/game/catalog";
 import type { LuckyOutcome } from "@/lib/game/lucky";
 import type { CoinMode } from "@/lib/game/specialCoins";
 import { CoinPusherEngine } from "@/lib/scene/engine";
@@ -37,6 +38,8 @@ export interface CoinPusherHook {
   setCoinMode: (mode: CoinMode) => CoinMode;
   triggerLucky: (outcome?: LuckyOutcome | null) => LuckyOutcome | null;
   spawnCapsule: (x: number, z: number, y?: number) => boolean;
+  spawnPrize: (kind: PrizeId, x?: number, z?: number, y?: number) => boolean;
+  spawnBullion: (x?: number, z?: number, y?: number) => boolean;
 }
 
 declare global {
@@ -203,6 +206,8 @@ export function GameShell() {
       setCoinMode: (mode: CoinMode) => engine.setCoinMode(mode),
       triggerLucky: (outcome?: LuckyOutcome | null) => engine.triggerLuckySpin("manual", outcome ?? null),
       spawnCapsule: (x: number, z: number, y?: number) => engine.debugSpawnCapsule(x, z, y),
+      spawnPrize: (kind: PrizeId, x?: number, z?: number, y?: number) => engine.debugSpawnPrize(kind, x, z, y),
+      spawnBullion: (x?: number, z?: number, y?: number) => engine.debugSpawnBullion(x, z, y),
     };
     return () => {
       window.__coinPusher = undefined;
